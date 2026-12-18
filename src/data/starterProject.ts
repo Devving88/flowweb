@@ -14,7 +14,7 @@ export function createStarterProject(): ProjectSchema {
         slug: 'index',
         description: 'หน้าหลักแนะนำผลิตภัณฑ์และจุดเด่น',
         isHome: true,
-        position: { x: 60, y: 80 },
+        position: { x: 40, y: 120 },
         sections: [
           {
             id: 'sec-home-nav',
@@ -105,7 +105,7 @@ export function createStarterProject(): ProjectSchema {
         slug: 'pricing',
         description: 'ตารางเปรียบเทียบแพ็กเกจบริการ',
         isHome: false,
-        position: { x: 460, y: 20 },
+        position: { x: 450, y: 20 },
         sections: [
           {
             id: 'sec-price-nav',
@@ -176,7 +176,7 @@ export function createStarterProject(): ProjectSchema {
         slug: 'contact',
         description: 'ฟอร์มส่งข้อความหรือสมัครแพ็กเกจ',
         isHome: false,
-        position: { x: 460, y: 400 },
+        position: { x: 450, y: 420 },
         sections: [
           {
             id: 'sec-ct-nav',
@@ -242,7 +242,7 @@ export function createStarterProject(): ProjectSchema {
         slug: 'thank-you',
         description: 'หน้ายืนยันหลังจากผู้ใช้ส่งฟอร์มสำเร็จ',
         isHome: false,
-        position: { x: 860, y: 400 },
+        position: { x: 860, y: 240 },
         sections: [
           {
             id: 'sec-ty-nav',

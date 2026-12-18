@@ -76,7 +76,7 @@ function FlowCanvasInner({
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
   const [showHint, setShowHint] = useState(true);
-  const [edgeStyle, setEdgeStyle] = useState<FlowEdgeStyle>('bezier');
+  const [edgeStyle, setEdgeStyle] = useState<FlowEdgeStyle>('smoothstep');
   const [edgeFilter, setEdgeFilter] = useState<'clean' | 'cta' | 'all'>('clean');
   const [contextMenu, setContextMenu] = useState<FlowMenuState | null>(null);
 
@@ -744,7 +744,13 @@ function FlowCanvasInner({
   );
 
   return (
-    <div className="relative h-full w-full bg-slate-100">
+    <div
+      className="relative h-full w-full"
+      style={{
+        background:
+          'radial-gradient(circle at 20% 15%, rgba(99,102,241,0.08), transparent 45%), radial-gradient(circle at 80% 85%, rgba(6,182,212,0.07), transparent 45%), #f4f6fb',
+      }}
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -762,13 +768,13 @@ function FlowCanvasInner({
         onPaneContextMenu={handlePaneContextMenu}
         onPaneClick={() => setContextMenu(null)}
         fitView
-        fitViewOptions={{ padding: 0.14, minZoom: 0.8 }}
+        fitViewOptions={{ padding: 0.16, minZoom: 0.72 }}
         minZoom={0.25}
         maxZoom={1.75}
         deleteKeyCode={['Backspace', 'Delete']}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.25} color="#cbd5e1" />
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1.4} color="#cbd5e1" />
         <Controls position="bottom-left" />
         <MiniMap
           position="bottom-right"
