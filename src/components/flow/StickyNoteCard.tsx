@@ -22,13 +22,15 @@ const NOTE_STYLES: Record<StickyNoteColor, { bg: string; border: string; text: s
 
 const COLORS: StickyNoteColor[] = ['yellow', 'pink', 'blue', 'green', 'purple'];
 
-export function StickyNoteCard({ data }: NodeProps<FlowStickyNoteNode>) {
+export function StickyNoteCard({ data, selected }: NodeProps<FlowStickyNoteNode>) {
   const { note, onChangeText, onChangeColor, onVote, onDelete } = data;
   const theme = NOTE_STYLES[note.color] ?? NOTE_STYLES.yellow;
 
   return (
     <div
-      className={`flex w-60 flex-col rounded-2xl border-2 shadow-md transition hover:shadow-lg ${theme.bg} ${theme.border}`}
+      className={`flex w-60 flex-col rounded-2xl border-2 shadow-md transition hover:shadow-lg ${theme.bg} ${theme.border} ${
+        selected ? 'ring-4 ring-indigo-500/35 border-indigo-500 shadow-xl' : ''
+      }`}
     >
       {/* Drag bar + color dots + delete */}
       <div className="flex items-center justify-between border-b border-black/10 px-3 py-2">

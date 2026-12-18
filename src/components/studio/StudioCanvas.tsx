@@ -121,6 +121,13 @@ export function StudioCanvas({
   const isDrawingTool = activeTool === 'brush' || activeTool === 'highlighter';
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [drawingPoints, setDrawingPoints] = useState<Array<{ x: number; y: number }>>([]);
+  const [marquee, setMarquee] = useState<{
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+    additive: boolean;
+  } | null>(null);
   const [isDragOverFile, setIsDragOverFile] = useState(false);
   const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false });
   const [copiedStyle, setCopiedStyle] = useState<Partial<CanvasLayer> | null>(null);
@@ -354,8 +361,16 @@ export function StudioCanvas({
     }
 
     if (activeTool === 'select') {
-      dispatch({ type: 'SELECT_LAYER', layerId: null });
+      if (e.button !== 0) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
       setEditingTextId(null);
+      setMarquee({
+        startX: pt.x,
+        startY: pt.y,
+        curX: pt.x,
+        curY: pt.y,
+        additive: e.shiftKey,
+      });
       return;
     }
 
@@ -369,12 +384,43 @@ export function StudioCanvas({
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (marquee) {
+      const pt = getLocalPoint(e.clientX, e.clientY);
+      setMarquee((prev) => (prev ? { ...prev, curX: pt.x, curY: pt.y } : null));
+      return;
+    }
     if (!isDrawingTool || drawingPoints.length === 0) return;
     const pt = getLocalPoint(e.clientX, e.clientY);
     setDrawingPoints((prev) => [...prev, pt]);
   };
 
   const handleCanvasPointerUp = () => {
+    if (marquee) {
+      const x1 = Math.min(marquee.startX, marquee.curX);
+      const y1 = Math.min(marquee.startY, marquee.curY);
+      const x2 = Math.max(marquee.startX, marquee.curX);
+      const y2 = Math.max(marquee.startY, marquee.curY);
+      if (x2 - x1 < 4 && y2 - y1 < 4) {
+        if (!marquee.additive) {
+          dispatch({ type: 'SELECT_LAYER', layerId: null });
+        }
+      } else {
+        const hitIds = artboard.layers
+          .filter(
+            (layer) =>
+              layer.visible &&
+              !layer.locked &&
+              layer.x < x2 &&
+              layer.x + layer.width > x1 &&
+              layer.y < y2 &&
+              layer.y + layer.height > y1,
+          )
+          .map((layer) => layer.id);
+        dispatch({ type: 'SELECT_LAYERS', layerIds: hitIds, additive: marquee.additive });
+      }
+      setMarquee(null);
+      return;
+    }
     if (!isDrawingTool || drawingPoints.length === 0) return;
     const xs = drawingPoints.map((p) => p.x);
     const ys = drawingPoints.map((p) => p.y);
@@ -1098,6 +1144,10 @@ export function StudioCanvas({
             onPointerDown={handleCanvasPointerDown}
             onPointerMove={handleCanvasPointerMove}
             onPointerUp={handleCanvasPointerUp}
+            onPointerCancel={() => {
+              setMarquee(null);
+              setDrawingPoints([]);
+            }}
             onDragOver={(e) => {
               if (e.dataTransfer.types.includes('Files')) {
                 e.preventDefault();
@@ -1434,6 +1484,19 @@ export function StudioCanvas({
               );
             })}
 
+            {/* Live Marquee Drag-Selection Rectangle */}
+            {marquee && (Math.abs(marquee.curX - marquee.startX) >= 2 || Math.abs(marquee.curY - marquee.startY) >= 2) && (
+              <div
+                style={{
+                  left: Math.min(marquee.startX, marquee.curX),
+                  top: Math.min(marquee.startY, marquee.curY),
+                  width: Math.abs(marquee.curX - marquee.startX),
+                  height: Math.abs(marquee.curY - marquee.startY),
+                }}
+                className="pointer-events-none absolute z-[60] rounded-[2px] border-2 border-indigo-400 bg-indigo-500/20 shadow-[0_0_0_1px_rgba(255,255,255,0.2)]"
+              />
+            )}
+
             {/* Live Freehand Drawing Preview */}
             {drawingPoints.length > 0 && (
               <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
@@ -1460,7 +1523,7 @@ export function StudioCanvas({
             : isDrawingTool
               ? `โหมด${activeTool === 'highlighter' ? 'ไฮไลต์' : 'พู่กัน'}: ลากวาดบนกระดานได้เลย • กด V เพื่อกลับโหมดเลือก`
               : activeTool === 'select'
-                ? 'Shift+คลิก เลือกหลายอัน • Enter ปรับขนาดด่วน • คลิกขวาเปิดเมนู • Delete ลบ'
+                ? 'ลากคลุมหรือ Shift+คลิก เลือกหลายอัน • Enter ปรับขนาดด่วน • คลิกขวาเปิดเมนู • Delete ลบ'
                 : `คลิกบนกระดานเพื่อวาง "${activeTool}"`}
         </span>
         <span className="font-mono font-semibold text-indigo-300">{artboard.layers.length} layers</span>

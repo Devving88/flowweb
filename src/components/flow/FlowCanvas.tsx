@@ -7,6 +7,7 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   useNodesState,
   useReactFlow,
   type Connection,
@@ -14,10 +15,12 @@ import {
   type NodeChange,
 } from '@xyflow/react';
 import {
+  BoxSelect,
   Code2,
   Copy,
   Eye,
   FilePlus2,
+  Hand,
   Home,
   Info,
   LayoutGrid,
@@ -78,6 +81,7 @@ function FlowCanvasInner({
   const [showHint, setShowHint] = useState(true);
   const [edgeStyle, setEdgeStyle] = useState<FlowEdgeStyle>('smoothstep');
   const [edgeFilter, setEdgeFilter] = useState<'clean' | 'cta' | 'all'>('clean');
+  const [interactionMode, setInteractionMode] = useState<'select' | 'pan'>('select');
   const [contextMenu, setContextMenu] = useState<FlowMenuState | null>(null);
 
   const targetNameMap = useMemo(() => {
@@ -172,7 +176,10 @@ function FlowCanvasInner({
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowAnyNode>(derivedNodes);
 
   useEffect(() => {
-    setNodes(derivedNodes);
+    setNodes((prev) => {
+      const selectedIds = new Set(prev.filter((n) => n.selected).map((n) => n.id));
+      return derivedNodes.map((n) => (selectedIds.has(n.id) ? { ...n, selected: true } : n));
+    });
   }, [derivedNodes, setNodes]);
 
   const handleDisconnectLink = useCallback(
@@ -767,6 +774,11 @@ function FlowCanvasInner({
         onEdgeContextMenu={handleEdgeContextMenu}
         onPaneContextMenu={handlePaneContextMenu}
         onPaneClick={() => setContextMenu(null)}
+        selectionOnDrag={interactionMode === 'select'}
+        selectionMode={SelectionMode.Partial}
+        panOnDrag={interactionMode === 'pan' ? true : [1]}
+        panActivationKeyCode="Space"
+        multiSelectionKeyCode={['Shift', 'Meta', 'Control']}
         fitView
         fitViewOptions={{ padding: 0.16, minZoom: 0.72 }}
         minZoom={0.25}
@@ -841,6 +853,36 @@ function FlowCanvasInner({
           <span>เพิ่มโน้ต</span>
         </button>
 
+        {/* Drag-Select vs Pan Mode Switcher */}
+        <div className="flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md">
+          <button
+            type="button"
+            title="ลากคลุมเลือกหลายการ์ดพร้อมกัน (กด Space ค้างเพื่อเลื่อนผัง)"
+            onClick={() => setInteractionMode('select')}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+              interactionMode === 'select'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <BoxSelect className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">ลากคลุม</span>
+          </button>
+          <button
+            type="button"
+            title="ลากพื้นที่ว่างเพื่อเลื่อนผัง"
+            onClick={() => setInteractionMode('pan')}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+              interactionMode === 'pan'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Hand className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">เลื่อนผัง</span>
+          </button>
+        </div>
+
         {/* Clean Flow Edge Filter Toggle */}
         <div className="flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md">
           {(
@@ -895,7 +937,7 @@ function FlowCanvasInner({
         <div className="absolute right-4 top-4 z-10 flex max-w-md items-start gap-2.5 rounded-2xl border border-indigo-200 bg-white px-4 py-3 text-[13.5px] text-slate-800 shadow-lg">
           <Info className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
           <div className="leading-relaxed">
-            <strong className="text-slate-950">วิธีแก้/ลบเส้น:</strong> ชี้หรือคลิกเส้นเพื่อเปลี่ยนหน้าปลายทาง/ลบ • สลับดู <strong>สะอาด / ปุ่ม/ฟอร์ม / ทั้งหมด</strong> ได้ที่แถบด้านซ้าย
+            <strong className="text-slate-950">วิธีใช้:</strong> ลากคลุมพื้นที่ว่างเลือกหลายการ์ด (กด <strong>Space</strong> ค้างเพื่อเลื่อนผัง) • ชี้หรือคลิกเส้นเพื่อแก้ไข/ลบ
           </div>
           <button
             type="button"

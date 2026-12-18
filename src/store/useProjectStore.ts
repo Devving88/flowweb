@@ -48,6 +48,7 @@ type Action =
   | { type: 'SELECT_PAGE'; pageId: string }
   | { type: 'SELECT_SECTION'; sectionId: string | null }
   | { type: 'SELECT_LAYER'; layerId: string | null; additive?: boolean }
+  | { type: 'SELECT_LAYERS'; layerIds: string[]; additive?: boolean }
   | { type: 'MOVE_LAYERS'; pageId: string; layerIds: string[]; dx: number; dy: number; recordHistory?: boolean }
   | { type: 'DELETE_LAYERS'; pageId: string; layerIds: string[] }
   | { type: 'DISTRIBUTE_LAYERS'; pageId: string; layerIds: string[]; axis: 'horizontal' | 'vertical' }
@@ -284,6 +285,18 @@ function reducer(state: StoreState, action: Action): StoreState {
         ...state,
         selectedLayerId: action.layerId,
         selectedLayerIds: [action.layerId],
+      };
+    }
+
+    case 'SELECT_LAYERS': {
+      const uniqueIncoming = Array.from(new Set(action.layerIds));
+      const nextIds = action.additive
+        ? Array.from(new Set([...state.selectedLayerIds, ...uniqueIncoming]))
+        : uniqueIncoming;
+      return {
+        ...state,
+        selectedLayerIds: nextIds,
+        selectedLayerId: nextIds[nextIds.length - 1] ?? null,
       };
     }
 

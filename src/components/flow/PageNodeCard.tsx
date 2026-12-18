@@ -164,8 +164,9 @@ function MiniSectionWireframe({ section }: { section: Section }) {
   }
 }
 
-export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
+export function PageNodeCard({ data, selected }: NodeProps<FlowPageNode>) {
   const { page, isSelected, canDelete, targetNameMap, onEditPage, onDeletePage } = data;
+  const active = isSelected || Boolean(selected);
   const filename = getPageFilename(page);
   const accent = getPageAccent(page);
   const anchors = extractPageLinkAnchors(page);
@@ -174,7 +175,7 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
   return (
     <div
       className={`group relative w-[290px] overflow-hidden rounded-2xl border-2 bg-white text-left transition-all duration-150 ${
-        isSelected
+        active
           ? `${accent.ring} shadow-2xl shadow-indigo-900/15 ring-4`
           : 'border-slate-200/90 shadow-lg shadow-slate-900/6 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-xl'
       }`}
