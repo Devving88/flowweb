@@ -1,5 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, Sparkles, Wand2, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Sparkles,
+  Trash2,
+  Wand2,
+  X,
+} from 'lucide-react';
+import {
+  generateProjectWithDirectAi,
+  loadSavedGeminiKey,
+  saveGeminiKey,
+  type DirectAiProvider,
+} from '../../lib/aiClient';
 import {
   buildAiSitePrompt,
   generateProjectFromPrompt,
@@ -7,7 +25,7 @@ import {
 } from '../../lib/siteGenerator';
 import type { ProjectSchema } from '../../types/schema';
 
-type AiTab = 'bridge' | 'offline';
+type AiTab = 'direct' | 'bridge' | 'offline';
 
 interface AiSiteModalProps {
   onGenerate: (project: ProjectSchema) => void;
@@ -28,22 +46,74 @@ const AI_SITES = [
 ];
 
 export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
-  const [tab, setTab] = useState<AiTab>('bridge');
+  const [tab, setTab] = useState<AiTab>('direct');
+  const [provider, setProvider] = useState<DirectAiProvider>(() =>
+    loadSavedGeminiKey() ? 'gemini' : 'pollinations',
+  );
+  const [geminiKey, setGeminiKey] = useState<string>(() => loadSavedGeminiKey());
+  const [showKey, setShowKey] = useState(false);
   const [prompt, setPrompt] = useState(SAMPLE_PROMPTS[0]);
   const [pageCount, setPageCount] = useState(4);
+  const [isGenerating, setIsGenerating] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [pastedJson, setPastedJson] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        abortRef.current?.abort();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      abortRef.current?.abort();
+    };
   }, [onClose]);
+
+  const handleClose = () => {
+    abortRef.current?.abort();
+    onClose();
+  };
+
+  const handleGeminiKeyChange = (value: string) => {
+    setGeminiKey(value);
+    saveGeminiKey(value);
+  };
+
+  const handleDirectGenerate = async () => {
+    if (isGenerating) return;
+    setErrorMsg(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setIsGenerating(true);
+
+    try {
+      const generated = await generateProjectWithDirectAi({
+        provider,
+        prompt,
+        pageCount,
+        geminiApiKey: geminiKey,
+        signal: controller.signal,
+      });
+      onGenerate(generated);
+      onClose();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'ไม่สามารถสร้างเว็บไซต์จาก AI ได้ในขณะนี้',
+      );
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+      setIsGenerating(false);
+    }
+  };
 
   const handleCopyPrompt = async () => {
     if (!prompt.trim()) {
@@ -86,7 +156,7 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
   return (
     <div
       className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-2xl"
@@ -97,15 +167,15 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-5 w-5" />
             <div>
-              <h2 className="text-base font-bold">สร้างเว็บไซต์ด้วย AI (ฟรี ไม่ต้องใช้ API Key)</h2>
+              <h2 className="text-base font-bold">สร้างเว็บไซต์ด้วย AI (ไม่ต้อง Copy ไปมา)</h2>
               <p className="text-xs text-indigo-100">
-                ใช้ Prompt Bridge กับเว็บ AI ฟรีที่คุณใช้อยู่ หรือสร้างทันทีแบบออฟไลน์
+                พิมพ์สิ่งที่อยากได้แล้วกดสร้างทันที หรือเลือก Prompt Bridge / ออฟไลน์
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="rounded-lg p-1.5 text-white/80 hover:bg-white/20 hover:text-white"
           >
             <X className="h-5 w-5" />
@@ -113,20 +183,34 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
         </div>
 
         {/* Mode Tabs */}
-        <div className="grid shrink-0 grid-cols-2 gap-1.5 border-b border-slate-200 bg-slate-100 p-2">
+        <div className="grid shrink-0 grid-cols-3 gap-1.5 border-b border-slate-200 bg-slate-100 p-2">
+          <button
+            type="button"
+            onClick={() => {
+              setTab('direct');
+              setErrorMsg(null);
+            }}
+            className={`rounded-xl py-2 text-[13px] font-bold transition ${
+              tab === 'direct'
+                ? 'bg-white text-indigo-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            1. พิมพ์แล้วสร้างเลย
+          </button>
           <button
             type="button"
             onClick={() => {
               setTab('bridge');
               setErrorMsg(null);
             }}
-            className={`rounded-xl py-2 text-[13.5px] font-bold transition ${
+            className={`rounded-xl py-2 text-[13px] font-bold transition ${
               tab === 'bridge'
                 ? 'bg-white text-indigo-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            1. Prompt Bridge (AI จริง ฟรี 100%)
+            2. Prompt Bridge
           </button>
           <button
             type="button"
@@ -134,43 +218,79 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
               setTab('offline');
               setErrorMsg(null);
             }}
-            className={`rounded-xl py-2 text-[13.5px] font-bold transition ${
+            className={`rounded-xl py-2 text-[13px] font-bold transition ${
               tab === 'offline'
                 ? 'bg-white text-indigo-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            2. สร้างด่วนออฟไลน์ (1 คลิก)
+            3. ออฟไลน์ 1 คลิก
           </button>
         </div>
 
         <div className="studio-scroll flex-1 space-y-4 overflow-y-auto p-5">
           {errorMsg && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-              {errorMsg}
+            <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
+              <p>{errorMsg}</p>
+              {tab === 'direct' && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('bridge');
+                      setErrorMsg(null);
+                    }}
+                    className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50"
+                  >
+                    สลับไป Prompt Bridge
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOfflineGenerate}
+                    className="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"
+                  >
+                    สร้างแบบออฟไลน์ทันที
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
-          {/* Prompt input shared across both modes */}
+          {/* Prompt input shared across all modes */}
           <div>
-            <label className="mb-1.5 block text-sm font-bold text-slate-800">
-              {tab === 'bridge' ? 'ขั้นตอนที่ 1: อธิบายเว็บไซต์ที่อยากได้' : 'อธิบายเว็บไซต์ที่อยากได้'}
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="block text-sm font-bold text-slate-800">
+                อธิบายเว็บไซต์ที่อยากได้
+              </label>
+              {tab === 'direct' && (
+                <span className="text-[11px] font-medium text-slate-400">
+                  กด Ctrl+Enter เพื่อสร้างทันที
+                </span>
+              )}
+            </div>
             <textarea
               ref={inputRef}
               rows={2}
               value={prompt}
+              disabled={isGenerating}
               onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (tab === 'direct' && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleDirectGenerate();
+                }
+              }}
               placeholder="เช่น เว็บขายรองเท้าผ้าใบมือสอง 4 หน้า มีหน้ารีวิวและสั่งซื้อ..."
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-[14.5px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-[14.5px] text-slate-900 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {SAMPLE_PROMPTS.map((sample) => (
                 <button
                   key={sample}
                   type="button"
+                  disabled={isGenerating}
                   onClick={() => setPrompt(sample)}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50"
                 >
                   {sample}
                 </button>
@@ -187,13 +307,142 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
               type="range"
               min={2}
               max={6}
+              disabled={isGenerating}
               value={pageCount}
               onChange={(e) => setPageCount(Number(e.target.value))}
               className="w-full accent-indigo-600"
             />
           </div>
 
-          {tab === 'bridge' ? (
+          {tab === 'direct' && (
+            <>
+              {/* Provider selector */}
+              <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/55 p-3.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-700">เลือก AI:</span>
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => {
+                      setProvider('pollinations');
+                      setErrorMsg(null);
+                    }}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      provider === 'pollinations'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    ฟรีทันที (ไม่ต้องใช้ Key)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => {
+                      setProvider('gemini');
+                      setErrorMsg(null);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      provider === 'gemini'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    Gemini Key ฟรี (เร็วและแม่นกว่า)
+                  </button>
+                </div>
+
+                {provider === 'pollinations' ? (
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    เชื่อมต่อ <span className="font-semibold text-indigo-700">Pollinations AI</span>{' '}
+                    โดยตรงจากเบราว์เซอร์ ฟรี ไม่ต้องสมัครหรือ copy ไปมา (หากคนใช้งานหนาแน่นอาจรอช้าลง)
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-700">
+                        Gemini API Key (เก็บไว้เฉพาะในเบราว์เซอร์ของคุณเท่านั้น)
+                      </span>
+                      <a
+                        href="https://aistudio.google.com/apikey"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 font-bold text-indigo-600 hover:text-indigo-800"
+                      >
+                        รับ Key ฟรี
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type={showKey ? 'text' : 'password'}
+                        value={geminiKey}
+                        disabled={isGenerating}
+                        onChange={(e) => handleGeminiKeyChange(e.target.value)}
+                        placeholder="วาง AIza... ครั้งเดียว ระบบจำไว้ให้ใช้ได้ตลอด"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowKey((v) => !v)}
+                        title={showKey ? 'ซ่อน Key' : 'แสดง Key'}
+                        className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:text-slate-800"
+                      >
+                        {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                      {geminiKey && (
+                        <button
+                          type="button"
+                          onClick={() => handleGeminiKeyChange('')}
+                          title="ลบ Key ที่จำไว้"
+                          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-400 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isGenerating) {
+                      abortRef.current?.abort();
+                    } else {
+                      handleClose();
+                    }
+                  }}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {isGenerating ? 'หยุดการสร้าง' : 'ยกเลิก'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={() => void handleDirectGenerate()}
+                  className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 px-5 py-2.5 text-sm font-bold text-white shadow transition hover:from-indigo-500 hover:to-cyan-500 disabled:cursor-wait disabled:opacity-80"
+                >
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      AI กำลังออกแบบเว็บไซต์...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      สร้างเว็บด้วย AI ทันที
+                    </>
+                  )}
+                </button>
+              </div>
+            </>
+          )}
+
+          {tab === 'bridge' && (
             <>
               {/* Copy Prompt + Open Free AI links */}
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
@@ -232,7 +481,7 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
               {/* Step 2: Paste JSON back */}
               <div>
                 <label className="mb-1.5 block text-sm font-bold text-slate-800">
-                  ขั้นตอนที่ 2: วาง JSON ที่ AI ตอบกลับมา (วางทั้งข้อความได้เลย)
+                  วาง JSON ที่ AI ตอบกลับมา (วางทั้งข้อความได้เลย)
                 </label>
                 <textarea
                   rows={6}
@@ -246,7 +495,7 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleClose}
                   className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   ยกเลิก
@@ -261,8 +510,10 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
                 </button>
               </div>
             </>
-          ) : (
-            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
+          )}
+
+          {tab === 'offline' && (
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <p className="text-xs leading-relaxed text-slate-600">
                 สร้างผังเว็บและเนื้อหาตัวอย่างทันทีจากคีย์เวิร์ดในข้อความ (ไม่ต่อเน็ต ไม่ต้องรอ AI)
               </p>
