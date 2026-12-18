@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   Lock,
   Magnet,
+  Maximize2,
   Minus,
   Paintbrush,
   Palette,
@@ -49,6 +50,7 @@ interface StudioCanvasProps {
   activeTool: StudioTool;
   onToolChange: (tool: StudioTool) => void;
   onOpenMedia: (tab: 'upload' | 'url' | 'stickers') => void;
+  onOpenQuickTransform: (targetLayer?: CanvasLayer) => void;
   brushColor: string;
   brushWidth: number;
 }
@@ -87,6 +89,7 @@ export function StudioCanvas({
   activeTool,
   onToolChange,
   onOpenMedia,
+  onOpenQuickTransform,
   brushColor,
   brushWidth,
 }: StudioCanvasProps) {
@@ -439,6 +442,15 @@ export function StudioCanvas({
       items: [
         { id: 'hdr', header: `${layer.name} (${layer.type})` },
         {
+          id: 'quick-transform',
+          label: 'ปรับขนาด / สัดส่วนด่วน',
+          icon: <Maximize2 className="h-4 w-4" />,
+          shortcut: 'Enter',
+          disabled: layer.locked,
+          onSelect: () => onOpenQuickTransform(layer),
+        },
+        { id: 'div-qt', divider: true },
+        {
           id: 'bring-front',
           label: 'นำขึ้นมาหน้าสุด (Bring to Front)',
           icon: <ChevronsUp className="h-3.5 w-3.5" />,
@@ -703,6 +715,17 @@ export function StudioCanvas({
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!selectedLayer || selectedLayer.locked}
+            title="ปรับขนาดด่วน (Enter)"
+            onClick={() => onOpenQuickTransform()}
+            className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">ปรับขนาด (Enter)</span>
+          </button>
+
           <button
             type="button"
             title="แสดง/ซ่อนตาราง Grid"
@@ -1123,7 +1146,7 @@ export function StudioCanvas({
           {activeTool === 'brush'
             ? 'โหมดพู่กัน: ลากวาดบนกระดานได้เลย • กด V เพื่อกลับโหมดเลือก'
             : activeTool === 'select'
-              ? 'คลิกขวาเปิดเมนู • ลากย้าย / ขยาย 8 มุม / หมุนด้านบน • ดับเบิลคลิกข้อความเพื่อแก้ • Delete ลบ'
+              ? 'กด Enter ปรับขนาดด่วน • คลิกขวาเปิดเมนู • ลากย้าย/ขยาย/หมุน • ดับเบิลคลิกแก้ข้อความ • Delete ลบ'
               : `คลิกบนกระดานเพื่อวาง "${activeTool}"`}
         </span>
         <span className="font-mono font-semibold text-indigo-300">{artboard.layers.length} layers</span>
