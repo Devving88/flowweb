@@ -8,7 +8,7 @@ import { StudioRightPanel } from './StudioRightPanel';
 import { StudioToolbar, type StudioTool } from './StudioToolbar';
 
 export function DesignStudioView() {
-  const { project, selectedPage, selectedLayer, dispatch } = useProjectStore();
+  const { project, selectedPage, selectedLayer, selectedLayerIds, dispatch } = useProjectStore();
   const [activeTool, setActiveTool] = useState<StudioTool>('select');
   const [brushColor, setBrushColor] = useState('#4f46e5');
   const [brushWidth, setBrushWidth] = useState(5);
@@ -121,9 +121,13 @@ export function DesignStudioView() {
       }
       else if (key === 'i') setMediaModalTab('upload');
       else if (key === 's') setMediaModalTab('stickers');
-      else if ((key === 'delete' || key === 'backspace') && selectedPage && selectedLayer) {
+      else if ((key === 'delete' || key === 'backspace') && selectedPage && (selectedLayerIds.length > 0 || selectedLayer)) {
         e.preventDefault();
-        dispatch({ type: 'DELETE_LAYER', pageId: selectedPage.id, layerId: selectedLayer.id });
+        if (selectedLayerIds.length > 1) {
+          dispatch({ type: 'DELETE_LAYERS', pageId: selectedPage.id, layerIds: selectedLayerIds });
+        } else if (selectedLayer) {
+          dispatch({ type: 'DELETE_LAYER', pageId: selectedPage.id, layerId: selectedLayer.id });
+        }
       } else if (
         ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key) &&
         selectedPage &&
@@ -145,7 +149,7 @@ export function DesignStudioView() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dispatch, project, selectedPage, selectedLayer, mediaModalTab, transformLayerId]);
+  }, [dispatch, project, selectedPage, selectedLayer, selectedLayerIds, mediaModalTab, transformLayerId]);
 
   const transformLayer = transformLayerId
     ? selectedPage?.canvas?.layers.find((l) => l.id === transformLayerId)

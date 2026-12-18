@@ -13,6 +13,7 @@ import {
   Film,
   FlipHorizontal2,
   FlipVertical2,
+  History,
   Image as ImageIcon,
   Layers,
   Lock,
@@ -61,7 +62,7 @@ import type {
 } from '../../types/schema';
 import { readMediaFileToLayer } from './MediaLibraryModal';
 
-type RightTab = 'props' | 'layers';
+type RightTab = 'props' | 'layers' | 'history';
 
 const LAYER_ICONS: Record<CanvasLayerType, typeof Square> = {
   text: Type,
@@ -164,7 +165,7 @@ function PanelGroup({
 }
 
 export function StudioRightPanel() {
-  const { project, selectedPage, selectedLayer, dispatch } = useProjectStore();
+  const { project, selectedPage, selectedLayer, historyLabels, dispatch } = useProjectStore();
   const [tab, setTab] = useState<RightTab>('props');
   const [dragLayerIndex, setDragLayerIndex] = useState<number | null>(null);
   const [copiedCss, setCopiedCss] = useState(false);
@@ -256,35 +257,72 @@ export function StudioRightPanel() {
   return (
     <aside className="flex h-full w-96 shrink-0 flex-col border-l border-slate-700/80 bg-[#1e2128] text-slate-100">
       {/* Tabs */}
-      <div className="grid shrink-0 grid-cols-2 gap-1.5 border-b border-slate-700/80 bg-[#181b21] p-2">
+      <div className="grid shrink-0 grid-cols-3 gap-1 border-b border-slate-700/80 bg-[#181b21] p-1.5">
         <button
           type="button"
           onClick={() => setTab('props')}
-          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-[13.5px] font-bold transition ${
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[12.5px] font-bold transition ${
             tab === 'props'
               ? 'bg-indigo-600 text-white shadow'
               : 'text-slate-300 hover:bg-slate-800 hover:text-white'
           }`}
         >
-          <Sliders className="h-4 w-4" />
-          คุณสมบัติ / ฟิลเตอร์
+          <Sliders className="h-3.5 w-3.5" />
+          ปรับแต่ง
         </button>
         <button
           type="button"
           onClick={() => setTab('layers')}
-          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-[13.5px] font-bold transition ${
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[12.5px] font-bold transition ${
             tab === 'layers'
               ? 'bg-indigo-600 text-white shadow'
               : 'text-slate-300 hover:bg-slate-800 hover:text-white'
           }`}
         >
-          <Layers className="h-4 w-4" />
+          <Layers className="h-3.5 w-3.5" />
           Layers ({artboard.layers.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('history')}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[12.5px] font-bold transition ${
+            tab === 'history'
+              ? 'bg-indigo-600 text-white shadow'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+          }`}
+        >
+          <History className="h-3.5 w-3.5" />
+          ประวัติ
         </button>
       </div>
 
       {/* Tab Body */}
       <div className="studio-scroll flex-1 overflow-y-auto p-3.5">
+        {tab === 'history' && (
+          <div className="space-y-1.5">
+            <div className="mb-2 text-xs font-bold text-slate-400">
+              คลิกขั้นใดก็ได้เพื่อย้อนหรือข้ามกลับทันที (เหมือน History ใน Photoshop)
+            </div>
+            {[...historyLabels].reverse().map((entry) => (
+              <button
+                key={entry.index}
+                type="button"
+                onClick={() => dispatch({ type: 'JUMP_HISTORY', targetIndex: entry.index })}
+                className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-[13px] font-semibold transition ${
+                  entry.isCurrent
+                    ? 'border-indigo-400 bg-indigo-600 text-white shadow'
+                    : 'border-slate-700 bg-[#252932] text-slate-200 hover:border-indigo-400/70 hover:bg-slate-700'
+                }`}
+              >
+                <span className="truncate">{entry.label}</span>
+                <span className="ml-2 shrink-0 font-mono text-[11px] opacity-75">
+                  #{entry.index + 1}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {tab === 'layers' && (
           <div className="space-y-2">
             {layersTopFirst.length === 0 ? (
@@ -505,6 +543,23 @@ export function StudioRightPanel() {
                   })
                 }
               />
+              <div>
+                <Label>การปรับขนาดบนจอมือถือ (Mobile Responsive)</Label>
+                <select
+                  value={artboard.mobileScale ?? 'fit'}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_CANVAS',
+                      pageId: selectedPage.id,
+                      patch: { mobileScale: e.target.value as 'fit' | 'tall' },
+                    })
+                  }
+                  className={darkInput}
+                >
+                  <option value="fit">ย่อตามสัดส่วนเดิม (Fit Aspect)</option>
+                  <option value="tall">ทรงตั้ง 4:5 (อ่านง่ายบนมือถือ)</option>
+                </select>
+              </div>
             </PanelGroup>
 
             <PanelGroup title="พื้นหลังกระดาน (Background)">

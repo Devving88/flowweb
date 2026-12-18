@@ -293,6 +293,7 @@ export interface CanvasArtboard {
   gridSize: number;
   showGrid: boolean;
   snapToGrid: boolean;
+  mobileScale?: 'fit' | 'tall';
   layers: CanvasLayer[];
 }
 
@@ -323,6 +324,8 @@ export interface ProjectSchema {
   theme: ThemeTokens;
   pages: PageData[];
   notes?: FlowStickyNote[];
+  customCss?: string;
+  customJs?: string;
   updatedAt: string;
 }
 

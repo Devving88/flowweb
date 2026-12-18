@@ -10,6 +10,7 @@ import {
   Redo2,
   RotateCcw,
   Search,
+  Sparkles,
   Undo2,
   Upload,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ export type WorkspaceMode = 'flow' | 'builder' | 'studio';
 interface TopBarProps {
   mode: WorkspaceMode;
   onModeChange: (mode: WorkspaceMode) => void;
+  onOpenAi: () => void;
   onOpenPalette: () => void;
   onOpenShortcuts: () => void;
   onOpenPreview: () => void;
@@ -30,6 +32,7 @@ interface TopBarProps {
 export function TopBar({
   mode,
   onModeChange,
+  onOpenAi,
   onOpenPalette,
   onOpenShortcuts,
   onOpenPreview,
@@ -222,6 +225,16 @@ export function TopBar({
         </div>
 
         <span className="mx-1 hidden h-5 w-px bg-slate-200 md:block" />
+
+        <button
+          type="button"
+          onClick={onOpenAi}
+          title="สร้างเว็บไซต์ทั้งระบบจากข้อความ"
+          className="hidden items-center gap-1.5 rounded-lg bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-3 py-2 text-[13px] font-bold text-white shadow-xs transition hover:opacity-92 xl:flex"
+        >
+          <Sparkles className="h-4 w-4" />
+          <span>สร้างจากข้อความ</span>
+        </button>
 
         <button
           type="button"

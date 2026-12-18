@@ -16,6 +16,7 @@ import type {
   Section,
   ThemeTokens,
 } from '../types/schema';
+import { GOOGLE_FONTS_LINK } from '../data/themePresets';
 import {
   buildArtboardBgCss,
   buildBackgroundCss,
@@ -245,8 +246,34 @@ a {
   transition: color 0.15s ease;
 }
 
-.fw-nav-link:hover {
+.fw-nav-link:hover,
+.fw-nav-link.is-active {
   color: var(--color-primary);
+}
+
+.fw-nav-link.is-active {
+  font-weight: 700;
+  position: relative;
+}
+
+.fw-nav-link.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 2px;
+  border-radius: 99px;
+  background: var(--color-primary);
+}
+
+@keyframes fw-page-fade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+main {
+  animation: fw-page-fade 0.35s ease-out;
 }
 
 /* Hero */
@@ -768,6 +795,10 @@ a {
   .fw-cta-box {
     padding: 40px 24px;
   }
+
+  .fw-artboard.mobile-tall {
+    aspect-ratio: 4 / 5 !important;
+  }
 }
 `;
 }
@@ -793,23 +824,32 @@ function renderLinkTag(
   pages: PageData[],
   className: string,
   options: RenderOptions,
+  currentPageId?: string,
 ): string {
   const target = resolveLinkTarget(link, pages);
   const label = escapeHtml(link.label || 'ลิงก์');
+  const isActive = Boolean(currentPageId && target.pageId === currentPageId);
+  const cls = isActive ? `${className} is-active` : className;
+  const ariaCurrent = isActive ? ' aria-current="page"' : '';
   const dataAttr =
     options.mode === 'preview' && target.pageId
       ? ` data-fw-page-id="${escapeHtml(target.pageId)}"`
       : '';
-  return `<a class="${className}" href="${escapeHtml(target.href)}"${dataAttr}>${label}</a>`;
+  return `<a class="${cls}" href="${escapeHtml(target.href)}"${ariaCurrent}${dataAttr}>${label}</a>`;
 }
 
-function renderNavbar(section: NavbarSection, pages: PageData[], options: RenderOptions): string {
+function renderNavbar(
+  section: NavbarSection,
+  pages: PageData[],
+  options: RenderOptions,
+  currentPageId?: string,
+): string {
   const stickyClass = section.sticky ? ' is-sticky' : '';
   const linksHtml = section.links
-    .map((l) => renderLinkTag(l, pages, 'fw-nav-link', options))
+    .map((l) => renderLinkTag(l, pages, 'fw-nav-link', options, currentPageId))
     .join('\n          ');
   const ctaHtml = section.cta
-    ? `\n        ${renderLinkTag(section.cta, pages, 'fw-btn fw-btn-primary fw-btn-sm', options)}`
+    ? `\n        ${renderLinkTag(section.cta, pages, 'fw-btn fw-btn-primary fw-btn-sm', options, currentPageId)}`
     : '';
 
   return `<header class="fw-navbar${stickyClass}">
@@ -1039,10 +1079,11 @@ export function renderSectionHtml(
   section: Section,
   pages: PageData[],
   options: RenderOptions = { mode: 'export' },
+  currentPageId?: string,
 ): string {
   switch (section.type) {
     case 'navbar':
-      return renderNavbar(section, pages, options);
+      return renderNavbar(section, pages, options, currentPageId);
     case 'hero':
       return renderHero(section, pages, options);
     case 'features':
@@ -1261,8 +1302,9 @@ export function renderArtboardHtml(
     .map((layer) => renderCanvasLayer(layer, artboard, pages, options))
     .join('\n        ');
 
+  const mobileCls = artboard.mobileScale === 'tall' ? ' mobile-tall' : '';
   return `<section class="fw-artboard-wrap" aria-label="งานออกแบบอิสระ">
-      <div class="fw-artboard" style="aspect-ratio:${artboard.width} / ${artboard.height};max-width:${artboard.width}px;background:${escapeHtml(bg)};">
+      <div class="fw-artboard${mobileCls}" style="aspect-ratio:${artboard.width} / ${artboard.height};max-width:${artboard.width}px;background:${escapeHtml(bg)};">
         ${layersHtml}
       </div>
     </section>`;
@@ -1278,29 +1320,36 @@ export function generatePageHtml(
   const mainSections = page.sections.filter((s) => s.type !== 'navbar' && s.type !== 'footer');
 
   const navHtml = navSections
-    .map((s) => renderSectionHtml(s, project.pages, options))
+    .map((s) => renderSectionHtml(s, project.pages, options, page.id))
     .join('\n    ');
   const artboardHtml = renderArtboardHtml(page.canvas, project.pages, options);
   const mainHtml = mainSections
-    .map((s) => renderSectionHtml(s, project.pages, options))
+    .map((s) => renderSectionHtml(s, project.pages, options, page.id))
     .join('\n    ');
   const footerHtml = footerSections
-    .map((s) => renderSectionHtml(s, project.pages, options))
+    .map((s) => renderSectionHtml(s, project.pages, options, page.id))
     .join('\n    ');
 
+  const fullCss = `${generateStylesCss(project.theme)}${
+    project.customCss?.trim() ? `\n\n/* Custom CSS */\n${project.customCss}\n` : ''
+  }`;
   const headStyle = options.inlineStyles
-    ? `<style>\n${generateStylesCss(project.theme)}\n</style>`
+    ? `<style>\n${fullCss}\n</style>`
     : `<link rel="stylesheet" href="styles.css" />`;
 
   const descriptionMeta = page.description
     ? `\n    <meta name="description" content="${escapeHtml(page.description)}" />`
     : '';
 
+  const customScript =
+    options.mode === 'export' && project.customJs?.trim()
+      ? `\n    <script>\n${project.customJs}\n    </script>`
+      : '';
   const bridge = options.previewBridge ? `\n    ${PREVIEW_BRIDGE_SCRIPT}` : '';
 
   const fontsLink = `    <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />`;
+    <link href="${GOOGLE_FONTS_LINK}" rel="stylesheet" />`;
 
   return `<!doctype html>
 <html lang="th">
@@ -1317,7 +1366,7 @@ ${fontsLink}
       ${artboardHtml}
       ${mainHtml}
     </main>
-    ${footerHtml}${bridge}
+    ${footerHtml}${customScript}${bridge}
   </body>
 </html>
 `;
@@ -1476,7 +1525,9 @@ export function generateProjectFiles(
 
   const cssFile: GeneratedFile = {
     filename: 'styles.css',
-    content: generateStylesCss(project.theme),
+    content: `${generateStylesCss(project.theme)}${
+      project.customCss?.trim() ? `\n\n/* Custom CSS */\n${project.customCss}\n` : ''
+    }`,
     language: 'css',
   };
 

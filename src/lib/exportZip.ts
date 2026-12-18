@@ -31,13 +31,48 @@ export async function downloadProjectZip(
     zip.file(file.filename, file.content);
   }
 
+  const deployWorkflow = `name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: \${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      - id: deployment
+        uses: actions/deploy-pages@v4
+`;
+  zip.file('.github/workflows/deploy.yml', deployWorkflow);
+
   const readme = `# ${project.name}
 
-เว็บไซต์นี้สร้างด้วย **FlowWeb** (Flowchart-to-Website Builder)
+เว็บไซต์นี้สร้างด้วย **FlowWeb** (All-in-One Flowchart & Design Studio)
 
 ## วิธีเปิดใช้งาน
 1. แตกไฟล์ ZIP นี้
 2. ดับเบิลคลิกไฟล์ \`index.html\` เพื่อเปิดดูในเบราว์เซอร์ได้ทันที
+
+## วิธี Publish ขึ้น GitHub Pages ฟรี (ใน 1 นาที)
+โปรเจกต์นี้แนบไฟล์ \`.github/workflows/deploy.yml\` มาให้พร้อมแล้ว:
+1. Push ไฟล์ทั้งหมดขึ้น GitHub repository (branch \`main\`)
+2. ไปที่ **Settings → Pages → Source: GitHub Actions**
+3. เว็บไซต์จะออนไลน์อัตโนมัติทุกครั้งที่คุณ push โค้ด!
 
 ## ไฟล์ในโปรเจกต์
 ${files.map((f) => `- \`${f.filename}\``).join('\n')}

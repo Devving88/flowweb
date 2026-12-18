@@ -357,6 +357,38 @@ export function InspectorPanel() {
                 />
               </div>
             </div>
+            <div className="space-y-3 border-t border-slate-100 pt-3">
+              <div>
+                <FieldLabel>Custom CSS (เพิ่มเติมทั้งเว็บ)</FieldLabel>
+                <textarea
+                  rows={4}
+                  placeholder=".fw-hero-title { letter-spacing: -0.04em; }"
+                  value={project.customCss ?? ''}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_CUSTOM_CODE',
+                      patch: { customCss: e.target.value },
+                    })
+                  }
+                  className={`${inputCls} font-mono text-xs`}
+                />
+              </div>
+              <div>
+                <FieldLabel>Custom JavaScript (ทำงานเมื่อ Export)</FieldLabel>
+                <textarea
+                  rows={3}
+                  placeholder="console.log('FlowWeb ready!');"
+                  value={project.customJs ?? ''}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_CUSTOM_CODE',
+                      patch: { customJs: e.target.value },
+                    })
+                  }
+                  className={`${inputCls} font-mono text-xs`}
+                />
+              </div>
+            </div>
           </div>
         )}
 
@@ -377,6 +409,20 @@ export function InspectorPanel() {
 
             {selectedSection.type === 'navbar' && (
               <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatch({
+                      type: 'SYNC_GLOBAL_NAVBAR',
+                      sourcePageId: selectedPage.id,
+                      sectionId: selectedSection.id,
+                    });
+                    window.alert(`ซิงค์ Navbar ไปครบทั้ง ${project.pages.length} หน้าเรียบร้อยแล้ว!`);
+                  }}
+                  className="w-full rounded-xl border border-indigo-200 bg-indigo-50 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+                >
+                  🔗 ใช้ Navbar นี้กับทุกหน้า (Global Sync)
+                </button>
                 <div>
                   <FieldLabel>ชื่อแบรนด์ / โลโก้</FieldLabel>
                   <input
@@ -1246,6 +1292,20 @@ export function InspectorPanel() {
 
             {selectedSection.type === 'footer' && (
               <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatch({
+                      type: 'SYNC_GLOBAL_FOOTER',
+                      sourcePageId: selectedPage.id,
+                      sectionId: selectedSection.id,
+                    });
+                    window.alert(`ซิงค์ Footer ไปครบทั้ง ${project.pages.length} หน้าเรียบร้อยแล้ว!`);
+                  }}
+                  className="w-full rounded-xl border border-indigo-200 bg-indigo-50 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+                >
+                  🔗 ใช้ Footer นี้กับทุกหน้า (Global Sync)
+                </button>
                 <div>
                   <FieldLabel>ชื่อแบรนด์</FieldLabel>
                   <input

@@ -27,19 +27,34 @@ import type {
 const STORAGE_KEY = 'flowweb-project-v1';
 const MAX_HISTORY = 30;
 
+export interface HistorySnapshot {
+  project: ProjectSchema;
+  label: string;
+}
+
 interface StoreState {
   project: ProjectSchema;
   past: ProjectSchema[];
+  pastLabels: string[];
   future: ProjectSchema[];
+  futureLabels: string[];
   selectedPageId: string;
   selectedSectionId: string | null;
   selectedLayerId: string | null;
+  selectedLayerIds: string[];
 }
 
 type Action =
   | { type: 'SELECT_PAGE'; pageId: string }
   | { type: 'SELECT_SECTION'; sectionId: string | null }
-  | { type: 'SELECT_LAYER'; layerId: string | null }
+  | { type: 'SELECT_LAYER'; layerId: string | null; additive?: boolean }
+  | { type: 'MOVE_LAYERS'; pageId: string; layerIds: string[]; dx: number; dy: number; recordHistory?: boolean }
+  | { type: 'DELETE_LAYERS'; pageId: string; layerIds: string[] }
+  | { type: 'DISTRIBUTE_LAYERS'; pageId: string; layerIds: string[]; axis: 'horizontal' | 'vertical' }
+  | { type: 'SYNC_GLOBAL_NAVBAR'; sourcePageId: string; sectionId: string }
+  | { type: 'SYNC_GLOBAL_FOOTER'; sourcePageId: string; sectionId: string }
+  | { type: 'UPDATE_CUSTOM_CODE'; patch: { customCss?: string; customJs?: string } }
+  | { type: 'JUMP_HISTORY'; targetIndex: number }
   | { type: 'INIT_CANVAS'; pageId: string; template: ArtboardTemplateKey }
   | { type: 'UPDATE_CANVAS'; pageId: string; patch: Partial<Omit<CanvasArtboard, 'layers'>> }
   | { type: 'ADD_LAYER'; pageId: string; layerType: CanvasLayerType; overrides?: Partial<CanvasLayer> }
@@ -79,13 +94,16 @@ function stamp(project: ProjectSchema): ProjectSchema {
   return { ...project, updatedAt: new Date().toISOString() };
 }
 
-function pushHistory(state: StoreState, nextProject: ProjectSchema): StoreState {
+function pushHistory(state: StoreState, nextProject: ProjectSchema, label = 'แก้ไขโปรเจกต์'): StoreState {
   const past = [...state.past, state.project].slice(-MAX_HISTORY);
+  const pastLabels = [...state.pastLabels, label].slice(-MAX_HISTORY);
   return {
     ...state,
     project: stamp(nextProject),
     past,
+    pastLabels,
     future: [],
+    futureLabels: [],
   };
 }
 
@@ -245,8 +263,191 @@ function reducer(state: StoreState, action: Action): StoreState {
     case 'SELECT_SECTION':
       return { ...state, selectedSectionId: action.sectionId };
 
-    case 'SELECT_LAYER':
-      return { ...state, selectedLayerId: action.layerId };
+    case 'SELECT_LAYER': {
+      if (!action.layerId) {
+        return { ...state, selectedLayerId: null, selectedLayerIds: [] };
+      }
+      if (action.additive) {
+        const exists = state.selectedLayerIds.includes(action.layerId);
+        const nextIds = exists
+          ? state.selectedLayerIds.filter((id) => id !== action.layerId)
+          : [...state.selectedLayerIds, action.layerId];
+        return {
+          ...state,
+          selectedLayerIds: nextIds,
+          selectedLayerId: nextIds[nextIds.length - 1] ?? null,
+        };
+      }
+      return {
+        ...state,
+        selectedLayerId: action.layerId,
+        selectedLayerIds: [action.layerId],
+      };
+    }
+
+    case 'MOVE_LAYERS': {
+      const idSet = new Set(action.layerIds);
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        return {
+          ...p,
+          canvas: {
+            ...p.canvas,
+            layers: p.canvas.layers.map((l) =>
+              idSet.has(l.id) && !l.locked ? { ...l, x: l.x + action.dx, y: l.y + action.dy } : l,
+            ),
+          },
+        };
+      });
+      if (action.recordHistory === false) {
+        return { ...state, project: stamp({ ...state.project, pages }) };
+      }
+      return pushHistory(state, { ...state.project, pages }, 'ย้ายหลาย Layer');
+    }
+
+    case 'DELETE_LAYERS': {
+      const idSet = new Set(action.layerIds);
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        return {
+          ...p,
+          canvas: {
+            ...p.canvas,
+            layers: p.canvas.layers.filter((l) => !idSet.has(l.id)),
+          },
+        };
+      });
+      const next = pushHistory(state, { ...state.project, pages }, `ลบ ${action.layerIds.length} Layers`);
+      return { ...next, selectedLayerId: null, selectedLayerIds: [] };
+    }
+
+    case 'DISTRIBUTE_LAYERS': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        const targets = p.canvas.layers
+          .filter((l) => action.layerIds.includes(l.id) && !l.locked)
+          .sort((a, b) => (action.axis === 'horizontal' ? a.x - b.x : a.y - b.y));
+        if (targets.length < 3) return p;
+        const first = targets[0];
+        const last = targets[targets.length - 1];
+        const posMap = new Map<string, number>();
+        if (action.axis === 'horizontal') {
+          const totalW = targets.reduce((sum, l) => sum + l.width, 0);
+          const span = last.x + last.width - first.x;
+          const gap = (span - totalW) / (targets.length - 1);
+          let cursor = first.x;
+          for (const t of targets) {
+            posMap.set(t.id, Math.round(cursor));
+            cursor += t.width + gap;
+          }
+          return {
+            ...p,
+            canvas: {
+              ...p.canvas,
+              layers: p.canvas.layers.map((l) =>
+                posMap.has(l.id) ? { ...l, x: posMap.get(l.id)! } : l,
+              ),
+            },
+          };
+        } else {
+          const totalH = targets.reduce((sum, l) => sum + l.height, 0);
+          const span = last.y + last.height - first.y;
+          const gap = (span - totalH) / (targets.length - 1);
+          let cursor = first.y;
+          for (const t of targets) {
+            posMap.set(t.id, Math.round(cursor));
+            cursor += t.height + gap;
+          }
+          return {
+            ...p,
+            canvas: {
+              ...p.canvas,
+              layers: p.canvas.layers.map((l) =>
+                posMap.has(l.id) ? { ...l, y: posMap.get(l.id)! } : l,
+              ),
+            },
+          };
+        }
+      });
+      return pushHistory(
+        state,
+        { ...state.project, pages },
+        action.axis === 'horizontal' ? 'กระจายแนวนอนเท่ากัน' : 'กระจายแนวตั้งเท่ากัน',
+      );
+    }
+
+    case 'SYNC_GLOBAL_NAVBAR': {
+      const sourcePage = state.project.pages.find((p) => p.id === action.sourcePageId);
+      const sourceNav = sourcePage?.sections.find(
+        (s) => s.id === action.sectionId && s.type === 'navbar',
+      );
+      if (!sourceNav) return state;
+      const pages = state.project.pages.map((p) => {
+        if (p.id === action.sourcePageId) return p;
+        const cloned = cloneSectionWithNewIds(sourceNav);
+        const idx = p.sections.findIndex((s) => s.type === 'navbar');
+        const nextSections = [...p.sections];
+        if (idx !== -1) nextSections[idx] = cloned;
+        else nextSections.unshift(cloned);
+        return { ...p, sections: nextSections };
+      });
+      return pushHistory(state, { ...state.project, pages }, 'ซิงค์ Navbar ทุกหน้า');
+    }
+
+    case 'SYNC_GLOBAL_FOOTER': {
+      const sourcePage = state.project.pages.find((p) => p.id === action.sourcePageId);
+      const sourceFt = sourcePage?.sections.find(
+        (s) => s.id === action.sectionId && s.type === 'footer',
+      );
+      if (!sourceFt) return state;
+      const pages = state.project.pages.map((p) => {
+        if (p.id === action.sourcePageId) return p;
+        const cloned = cloneSectionWithNewIds(sourceFt);
+        const idx = p.sections.findIndex((s) => s.type === 'footer');
+        const nextSections = [...p.sections];
+        if (idx !== -1) nextSections[idx] = cloned;
+        else nextSections.push(cloned);
+        return { ...p, sections: nextSections };
+      });
+      return pushHistory(state, { ...state.project, pages }, 'ซิงค์ Footer ทุกหน้า');
+    }
+
+    case 'UPDATE_CUSTOM_CODE':
+      return pushHistory(
+        state,
+        { ...state.project, ...action.patch },
+        'แก้ไข Custom CSS / JS',
+      );
+
+    case 'JUMP_HISTORY': {
+      // Timeline: [...past, current, ...future]
+      const timeline = [...state.past, state.project, ...state.future];
+      const labels = [...state.pastLabels, 'สถานะปัจจุบัน', ...state.futureLabels];
+      const idx = Math.max(0, Math.min(timeline.length - 1, action.targetIndex));
+      if (idx === state.past.length) return state;
+      const nextProject = timeline[idx];
+      const nextPast = timeline.slice(0, idx);
+      const nextPastLabels = labels.slice(0, idx);
+      const nextFuture = timeline.slice(idx + 1);
+      const nextFutureLabels = labels.slice(idx + 1);
+      const validPage =
+        nextProject.pages.find((p) => p.id === state.selectedPageId) ?? nextProject.pages[0];
+      return {
+        project: nextProject,
+        past: nextPast,
+        pastLabels: nextPastLabels,
+        future: nextFuture,
+        futureLabels: nextFutureLabels,
+        selectedPageId: validPage?.id ?? '',
+        selectedSectionId:
+          validPage?.sections.find((s) => s.id === state.selectedSectionId)?.id ??
+          validPage?.sections[0]?.id ??
+          null,
+        selectedLayerId:
+          validPage?.canvas?.layers.find((l) => l.id === state.selectedLayerId)?.id ?? null,
+        selectedLayerIds: [],
+      };
+    }
 
     case 'INIT_CANVAS': {
       const fallbackTarget = state.project.pages.find((p) => p.id !== action.pageId)?.id;
@@ -394,7 +595,8 @@ function reducer(state: StoreState, action: Action): StoreState {
 
     case 'PUSH_SNAPSHOT': {
       const past = [...state.past, action.snapshot].slice(-MAX_HISTORY);
-      return { ...state, past, future: [] };
+      const pastLabels = [...state.pastLabels, 'ปรับขนาด / ย้าย Layer'].slice(-MAX_HISTORY);
+      return { ...state, past, pastLabels, future: [], futureLabels: [] };
     }
 
     case 'RENAME_PROJECT':
@@ -805,10 +1007,13 @@ function reducer(state: StoreState, action: Action): StoreState {
       return {
         project: stamp(action.project),
         past: [...state.past, state.project].slice(-MAX_HISTORY),
+        pastLabels: [...state.pastLabels, 'โหลดโปรเจกต์'].slice(-MAX_HISTORY),
         future: [],
+        futureLabels: [],
         selectedPageId: firstPage?.id ?? '',
         selectedSectionId: firstPage?.sections[0]?.id ?? null,
         selectedLayerId: firstPage?.canvas?.layers[firstPage.canvas.layers.length - 1]?.id ?? null,
+        selectedLayerIds: [],
       };
     }
 
@@ -817,23 +1022,30 @@ function reducer(state: StoreState, action: Action): StoreState {
       return {
         project: demo,
         past: [],
+        pastLabels: [],
         future: [],
+        futureLabels: [],
         selectedPageId: demo.pages[0].id,
         selectedSectionId: demo.pages[0].sections[0]?.id ?? null,
         selectedLayerId: null,
+        selectedLayerIds: [],
       };
     }
 
     case 'UNDO': {
       if (state.past.length === 0) return state;
       const previous = state.past[state.past.length - 1];
+      const prevLabel = state.pastLabels[state.pastLabels.length - 1] ?? 'แก้ไขก่อนหน้า';
       const nextPast = state.past.slice(0, -1);
+      const nextPastLabels = state.pastLabels.slice(0, -1);
       const validPage =
         previous.pages.find((p) => p.id === state.selectedPageId) ?? previous.pages[0];
       return {
         project: previous,
         past: nextPast,
+        pastLabels: nextPastLabels,
         future: [state.project, ...state.future].slice(0, MAX_HISTORY),
+        futureLabels: [prevLabel, ...state.futureLabels].slice(0, MAX_HISTORY),
         selectedPageId: validPage?.id ?? '',
         selectedSectionId:
           validPage?.sections.find((s) => s.id === state.selectedSectionId)?.id ??
@@ -843,19 +1055,24 @@ function reducer(state: StoreState, action: Action): StoreState {
           validPage?.canvas?.layers.find((l) => l.id === state.selectedLayerId)?.id ??
           validPage?.canvas?.layers[validPage.canvas.layers.length - 1]?.id ??
           null,
+        selectedLayerIds: [],
       };
     }
 
     case 'REDO': {
       if (state.future.length === 0) return state;
       const nextProject = state.future[0];
+      const nextLabel = state.futureLabels[0] ?? 'ทำซ้ำ';
       const nextFuture = state.future.slice(1);
+      const nextFutureLabels = state.futureLabels.slice(1);
       const validPage =
         nextProject.pages.find((p) => p.id === state.selectedPageId) ?? nextProject.pages[0];
       return {
         project: nextProject,
         past: [...state.past, state.project].slice(-MAX_HISTORY),
+        pastLabels: [...state.pastLabels, nextLabel].slice(-MAX_HISTORY),
         future: nextFuture,
+        futureLabels: nextFutureLabels,
         selectedPageId: validPage?.id ?? '',
         selectedSectionId:
           validPage?.sections.find((s) => s.id === state.selectedSectionId)?.id ??
@@ -865,6 +1082,7 @@ function reducer(state: StoreState, action: Action): StoreState {
           validPage?.canvas?.layers.find((l) => l.id === state.selectedLayerId)?.id ??
           validPage?.canvas?.layers[validPage.canvas.layers.length - 1]?.id ??
           null,
+        selectedLayerIds: [],
       };
     }
   }
@@ -879,10 +1097,13 @@ function loadInitialState(): StoreState {
         return {
           project: parsed,
           past: [],
+          pastLabels: [],
           future: [],
+          futureLabels: [],
           selectedPageId: parsed.pages[0].id,
           selectedSectionId: parsed.pages[0].sections[0]?.id ?? null,
           selectedLayerId: null,
+          selectedLayerIds: [],
         };
       }
     }
@@ -894,10 +1115,13 @@ function loadInitialState(): StoreState {
   return {
     project: starter,
     past: [],
+    pastLabels: [],
     future: [],
+    futureLabels: [],
     selectedPageId: starter.pages[0].id,
     selectedSectionId: starter.pages[0].sections[0]?.id ?? null,
     selectedLayerId: null,
+    selectedLayerIds: [],
   };
 }
 
@@ -906,8 +1130,10 @@ interface ProjectContextValue {
   selectedPage: PageData | undefined;
   selectedSection: Section | undefined;
   selectedLayer: CanvasLayer | undefined;
+  selectedLayerIds: string[];
   canUndo: boolean;
   canRedo: boolean;
+  historyLabels: Array<{ index: number; label: string; isCurrent: boolean }>;
   dispatch: React.Dispatch<Action>;
 }
 
@@ -932,13 +1158,24 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       state.project.pages.find((p) => p.id === state.selectedPageId) ?? state.project.pages[0];
     const selectedSection = selectedPage?.sections.find((s) => s.id === state.selectedSectionId);
     const selectedLayer = selectedPage?.canvas?.layers.find((l) => l.id === state.selectedLayerId);
+    const historyLabels: Array<{ index: number; label: string; isCurrent: boolean }> = [
+      ...state.pastLabels.map((label, i) => ({ index: i, label, isCurrent: false })),
+      { index: state.past.length, label: 'สถานะปัจจุบัน', isCurrent: true },
+      ...state.futureLabels.map((label, i) => ({
+        index: state.past.length + 1 + i,
+        label,
+        isCurrent: false,
+      })),
+    ];
     return {
       project: state.project,
       selectedPage,
       selectedSection,
       selectedLayer,
+      selectedLayerIds: state.selectedLayerIds,
       canUndo: state.past.length > 0,
       canRedo: state.future.length > 0,
+      historyLabels,
       dispatch,
     };
   }, [state]);

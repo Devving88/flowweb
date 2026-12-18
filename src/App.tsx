@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BuilderView } from './components/builder/BuilderView';
 import { FlowCanvas } from './components/flow/FlowCanvas';
+import { AiSiteModal } from './components/modals/AiSiteModal';
 import { CodeExportModal } from './components/modals/CodeExportModal';
 import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
 import { PreviewModal } from './components/modals/PreviewModal';
@@ -16,6 +17,7 @@ function FlowWebShell() {
   const [showCode, setShowCode] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showAiModal, setShowAiModal] = useState(false);
 
   // Global Undo / Redo + Command Palette (Ctrl+K) across Flow, Builder, and Design Studio
   // Uses e.code so shortcuts still work when Windows keyboard is set to Thai
@@ -78,6 +80,7 @@ function FlowWebShell() {
       <TopBar
         mode={mode}
         onModeChange={setMode}
+        onOpenAi={() => setShowAiModal(true)}
         onOpenPalette={() => setShowPalette(true)}
         onOpenShortcuts={() => setShowShortcuts(true)}
         onOpenPreview={() => setShowPreview(true)}
@@ -112,8 +115,19 @@ function FlowWebShell() {
         <CommandPaletteModal
           onClose={() => setShowPalette(false)}
           onModeChange={setMode}
+          onOpenAi={() => setShowAiModal(true)}
           onOpenPreview={() => setShowPreview(true)}
           onOpenCode={() => setShowCode(true)}
+        />
+      )}
+
+      {showAiModal && (
+        <AiSiteModal
+          onGenerate={(generated) => {
+            dispatch({ type: 'LOAD_PROJECT', project: generated });
+            setMode('flow');
+          }}
+          onClose={() => setShowAiModal(false)}
         />
       )}
 

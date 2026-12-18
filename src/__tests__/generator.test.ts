@@ -58,10 +58,11 @@ describe('HTML5 + CSS3 generator', () => {
     expect(css).toContain(':root');
     expect(css).toContain('--color-primary: #4f46e5');
     expect(css).toContain('@media (max-width: 720px)');
-    // Normal layout blocks remain Flexbox/Grid; only explicit .fw-layer inside .fw-artboard uses absolute
+    // Normal layout blocks remain Flexbox/Grid; only .fw-layer and active-nav underline use absolute
     const absoluteMatches = css.match(/position:\s*absolute/g) ?? [];
-    expect(absoluteMatches.length).toBe(1);
+    expect(absoluteMatches.length).toBe(2);
     expect(css).toMatch(/\.fw-layer\s*\{[^}]*position:\s*absolute/);
+    expect(css).toMatch(/\.fw-nav-link\.is-active::after\s*\{[^}]*position:\s*absolute/);
   });
 
   it('exports Design Studio layers with blend modes, Photoshop filters, SVG paths, and page links', async () => {
@@ -340,5 +341,33 @@ describe('HTML5 + CSS3 generator', () => {
     expect(css).toContain('@keyframes fw-flip3d');
     expect(css).toContain('@keyframes fw-enter-flip-in-y');
     expect(css).toContain('prefers-reduced-motion');
+  });
+
+  it('adds active nav highlight, Thai fonts, custom CSS/JS, mobile-tall class, and prompt-to-site generator', async () => {
+    const { generateProjectFromPrompt } = await import('../lib/siteGenerator');
+    const generated = generateProjectFromPrompt('เว็บคลินิกทำฟัน 4 หน้า โทนเขียวสะอาด');
+
+    expect(generated.pages.length).toBe(4);
+    expect(generated.theme.presetId).toBe('clean-emerald');
+    expect(generated.notes?.length).toBeGreaterThan(0);
+
+    generated.customCss = '.custom-demo { color: hotpink; }';
+    generated.customJs = 'console.log("ok");';
+    if (generated.pages[0].canvas) {
+      generated.pages[0].canvas.mobileScale = 'tall';
+    }
+
+    const html = generatePageHtml(generated.pages[0], generated, { mode: 'export' });
+    const files = generateProjectFiles(generated, 'css');
+    const css = files.find((f) => f.filename === 'styles.css')!.content;
+
+    expect(html).toContain('is-active');
+    expect(html).toContain('aria-current="page"');
+    expect(html).toContain('Prompt:wght@');
+    expect(html).toContain('Kanit:wght@');
+    expect(html).toContain('mobile-tall');
+    expect(html).toContain('console.log("ok");');
+    expect(css).toContain('.custom-demo { color: hotpink; }');
+    expect(css).toContain('@keyframes fw-page-fade');
   });
 });

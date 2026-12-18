@@ -11,6 +11,7 @@ import {
   Palette,
   Redo2,
   Search,
+  Sparkles,
   StickyNote,
   Undo2,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ interface CommandItem {
 interface CommandPaletteModalProps {
   onClose: () => void;
   onModeChange: (mode: WorkspaceMode) => void;
+  onOpenAi: () => void;
   onOpenPreview: () => void;
   onOpenCode: () => void;
 }
@@ -38,6 +40,7 @@ interface CommandPaletteModalProps {
 export function CommandPaletteModal({
   onClose,
   onModeChange,
+  onOpenAi,
   onOpenPreview,
   onOpenCode,
 }: CommandPaletteModalProps) {
@@ -78,6 +81,14 @@ export function CommandPaletteModal({
         run: () => onModeChange('studio'),
       },
       // Quick actions
+      {
+        id: 'act-ai-site',
+        group: 'คำสั่งด่วน',
+        label: 'สร้างเว็บไซต์ทั้งระบบจากข้อความ (Prompt-to-Site)',
+        keywords: 'ai generate prompt create site',
+        icon: <Sparkles className="h-4 w-4 text-fuchsia-600" />,
+        run: onOpenAi,
+      },
       {
         id: 'act-preview',
         group: 'คำสั่งด่วน',
@@ -182,7 +193,7 @@ export function CommandPaletteModal({
     }
 
     return list;
-  }, [canRedo, canUndo, dispatch, onModeChange, onOpenCode, onOpenPreview, project.pages]);
+  }, [canRedo, canUndo, dispatch, onModeChange, onOpenAi, onOpenCode, onOpenPreview, project.pages]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

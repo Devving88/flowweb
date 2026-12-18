@@ -88,6 +88,30 @@ export const FONT_OPTIONS = [
     value: "'IBM Plex Sans Thai', 'Inter', system-ui, sans-serif",
   },
   {
+    label: 'Prompt (โมเดิร์น ไทยคมชัด)',
+    value: "'Prompt', 'Inter', system-ui, sans-serif",
+  },
+  {
+    label: 'Kanit (โดดเด่น หัวข้อสวย)',
+    value: "'Kanit', 'Inter', system-ui, sans-serif",
+  },
+  {
+    label: 'Noto Sans Thai (อ่านง่ายมาตรฐาน)',
+    value: "'Noto Sans Thai', 'Inter', system-ui, sans-serif",
+  },
+  {
+    label: 'Mitr (น่ารัก เป็นมิตร)',
+    value: "'Mitr', 'Inter', system-ui, sans-serif",
+  },
+  {
+    label: 'Sarabun (ทางการ อ่านยาวสบาย)',
+    value: "'Sarabun', system-ui, sans-serif",
+  },
+  {
+    label: 'Chakra Petch (ไซเบอร์ / เกม / Tech)',
+    value: "'Chakra Petch', 'Inter', sans-serif",
+  },
+  {
     label: 'System Sans (ไม่ใช้ฟอนต์ภายนอก)',
     value: "system-ui, -apple-system, 'Segoe UI', sans-serif",
   },
@@ -100,3 +124,6 @@ export const FONT_OPTIONS = [
     value: "'JetBrains Mono', 'IBM Plex Sans Thai', monospace",
   },
 ];
+
+export const GOOGLE_FONTS_LINK =
+  'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Kanit:wght@400;600;700;800&family=Mitr:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;600;700&display=swap';

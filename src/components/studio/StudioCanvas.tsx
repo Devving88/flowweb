@@ -13,6 +13,7 @@ import {
   Circle,
   ClipboardPaste,
   Copy,
+  Download,
   Eye,
   EyeOff,
   Grid3x3,
@@ -28,6 +29,7 @@ import {
   Redo2,
   RotateCcw,
   RotateCw,
+  Ruler,
   Sparkles,
   Square,
   Trash2,
@@ -51,6 +53,7 @@ import {
   getEntranceClass,
   getHoverClass,
 } from '../../lib/canvasCss';
+import { exportArtboardAsPng } from '../../lib/exportPng';
 import { useProjectStore } from '../../store/useProjectStore';
 import type { CanvasLayer } from '../../types/schema';
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
@@ -82,6 +85,8 @@ interface InteractionState {
   origRot: number;
   centerX?: number;
   centerY?: number;
+  multiIds?: string[];
+  multiOrig?: Record<string, { x: number; y: number }>;
   snapshot: import('../../types/schema').ProjectSchema;
   moved: boolean;
 }
@@ -106,9 +111,12 @@ export function StudioCanvas({
   brushWidth,
   externalReplayKey = 0,
 }: StudioCanvasProps) {
-  const { project, selectedPage, selectedLayer, canUndo, canRedo, dispatch } = useProjectStore();
+  const { project, selectedPage, selectedLayer, selectedLayerIds, canUndo, canRedo, dispatch } =
+    useProjectStore();
   const [zoom, setZoom] = useState(0.85);
   const [replayKey, setReplayKey] = useState(0);
+  const [showRulers, setShowRulers] = useState(true);
+  const [exportingPng, setExportingPng] = useState(false);
   const combinedReplayKey = replayKey + externalReplayKey;
   const isDrawingTool = activeTool === 'brush' || activeTool === 'highlighter';
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
@@ -153,6 +161,21 @@ export function StudioCanvas({
 
       if (state.kind === 'move') {
         state.moved = true;
+        if (state.multiIds && state.multiIds.length > 1 && state.multiOrig) {
+          setGuides({ v: false, h: false });
+          for (const lid of state.multiIds) {
+            const origPos = state.multiOrig[lid];
+            if (!origPos) continue;
+            curDispatch({
+              type: 'UPDATE_LAYER',
+              pageId: curPage.id,
+              layerId: lid,
+              patch: { x: snapVal(origPos.x + dx), y: snapVal(origPos.y + dy) },
+              recordHistory: false,
+            });
+          }
+          return;
+        }
         let nextX = snapVal(state.origX + dx);
         let nextY = snapVal(state.origY + dy);
         // Figma-style Smart Center Alignment Guides (snap within 8px of artboard center)
@@ -389,8 +412,24 @@ export function StudioCanvas({
   const startLayerMove = (e: React.PointerEvent, layer: CanvasLayer) => {
     if (isDrawingTool) return;
     e.stopPropagation();
-    dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+    if (e.shiftKey) {
+      dispatch({ type: 'SELECT_LAYER', layerId: layer.id, additive: true });
+      return;
+    }
+    const alreadyMulti =
+      selectedLayerIds.includes(layer.id) && selectedLayerIds.length > 1;
+    if (!alreadyMulti) {
+      dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+    }
     if (layer.locked || editingTextId === layer.id) return;
+    const multiOrig: Record<string, { x: number; y: number }> = {};
+    const activeIds = alreadyMulti ? selectedLayerIds : [layer.id];
+    for (const lid of activeIds) {
+      const target = artboard.layers.find((l) => l.id === lid);
+      if (target && !target.locked) {
+        multiOrig[lid] = { x: target.x, y: target.y };
+      }
+    }
     interactionRef.current = {
       kind: 'move',
       layerId: layer.id,
@@ -401,6 +440,8 @@ export function StudioCanvas({
       origW: layer.width,
       origH: layer.height,
       origRot: layer.rotation,
+      multiIds: Object.keys(multiOrig),
+      multiOrig,
       snapshot: project,
       moved: false,
     };
@@ -842,6 +883,73 @@ export function StudioCanvas({
             </div>
           )}
 
+          {/* Distribute H / V when 3+ layers selected */}
+          {selectedLayerIds.length >= 3 && (
+            <div className="mr-1 hidden items-center gap-0.5 rounded-lg border border-cyan-500/40 bg-cyan-950/50 p-0.5 lg:flex">
+              <button
+                type="button"
+                title="กระจายแนวนอนเท่ากัน"
+                onClick={() =>
+                  dispatch({
+                    type: 'DISTRIBUTE_LAYERS',
+                    pageId: selectedPage.id,
+                    layerIds: selectedLayerIds,
+                    axis: 'horizontal',
+                  })
+                }
+                className="rounded px-2 py-1 text-[11px] font-bold text-cyan-200 hover:bg-cyan-600 hover:text-white"
+              >
+                กระจาย ↔
+              </button>
+              <button
+                type="button"
+                title="กระจายแนวตั้งเท่ากัน"
+                onClick={() =>
+                  dispatch({
+                    type: 'DISTRIBUTE_LAYERS',
+                    pageId: selectedPage.id,
+                    layerIds: selectedLayerIds,
+                    axis: 'vertical',
+                  })
+                }
+                className="rounded px-2 py-1 text-[11px] font-bold text-cyan-200 hover:bg-cyan-600 hover:text-white"
+              >
+                กระจาย ↕
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={exportingPng || artboard.layers.length === 0}
+            title="ส่งออก Artboard เป็นรูปภาพ PNG (2x คมชัด)"
+            onClick={async () => {
+              setExportingPng(true);
+              try {
+                await exportArtboardAsPng(artboard, `${project.name}-${selectedPage.slug}`);
+              } catch (err) {
+                window.alert(err instanceof Error ? err.message : 'Export PNG ไม่สำเร็จ');
+              } finally {
+                setExportingPng(false);
+              }
+            }}
+            className="flex items-center gap-1 rounded-lg bg-cyan-600/25 px-2.5 py-1.5 text-xs font-bold text-cyan-200 transition hover:bg-cyan-600 hover:text-white disabled:opacity-35"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">{exportingPng ? 'กำลังส่งออก...' : 'PNG'}</span>
+          </button>
+
+          <button
+            type="button"
+            title="แสดง/ซ่อนไม้บรรทัด (Rulers)"
+            onClick={() => setShowRulers((v) => !v)}
+            className={`rounded-md p-1.5 ${
+              showRulers ? 'bg-indigo-600/30 text-indigo-300' : 'text-slate-400 hover:bg-slate-800'
+            }`}
+          >
+            <Ruler className="h-3.5 w-3.5" />
+          </button>
+
           <button
             type="button"
             title="เล่น Entrance Animation ทั้งหมดอีกครั้ง"
@@ -941,12 +1049,50 @@ export function StudioCanvas({
       <div className="studio-scroll relative flex flex-1 items-start justify-center overflow-auto bg-[#0b1120] p-10">
         <div
           style={{
-            width: artboard.width * zoom,
-            height: artboard.height * zoom,
+            width: artboard.width * zoom + (showRulers ? 24 : 0),
+            height: artboard.height * zoom + (showRulers ? 24 : 0),
             position: 'relative',
             flexShrink: 0,
+            paddingLeft: showRulers ? 24 : 0,
+            paddingTop: showRulers ? 24 : 0,
           }}
         >
+          {/* Photoshop-style Pixel Rulers */}
+          {showRulers && (
+            <>
+              <div className="pointer-events-none absolute top-0 left-0 z-30 h-6 w-6 border-r border-b border-slate-700 bg-slate-900 text-center font-mono text-[9px] leading-6 text-slate-500">
+                px
+              </div>
+              <div
+                style={{ width: artboard.width * zoom }}
+                className="pointer-events-none absolute top-0 left-6 z-20 h-6 overflow-hidden border-b border-slate-700 bg-slate-900/95"
+              >
+                {Array.from({ length: Math.floor(artboard.width / 100) + 1 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    style={{ left: idx * 100 * zoom }}
+                    className="absolute top-0 h-full border-l border-slate-600 pl-1 font-mono text-[9px] text-slate-400"
+                  >
+                    {idx * 100}
+                  </div>
+                ))}
+              </div>
+              <div
+                style={{ height: artboard.height * zoom }}
+                className="pointer-events-none absolute top-6 left-0 z-20 w-6 overflow-hidden border-r border-slate-700 bg-slate-900/95"
+              >
+                {Array.from({ length: Math.floor(artboard.height / 100) + 1 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    style={{ top: idx * 100 * zoom }}
+                    className="absolute left-0 w-full border-t border-slate-600 pl-0.5 font-mono text-[8px] text-slate-400"
+                  >
+                    {idx * 100}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           <div
             ref={artboardRef}
             onPointerDown={handleCanvasPointerDown}
@@ -1011,7 +1157,7 @@ export function StudioCanvas({
             {/* Render Layers */}
             {artboard.layers.map((layer) => {
               if (!layer.visible) return null;
-              const isSelected = selectedLayer?.id === layer.id;
+              const isSelected = selectedLayerIds.includes(layer.id) || selectedLayer?.id === layer.id;
               const isEditing = editingTextId === layer.id;
               const bg = buildBackgroundCss(
                 layer.fill,
