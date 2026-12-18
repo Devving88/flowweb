@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@theme {
+  --font-sans: "IBM Plex Sans Thai", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+}
+
+/* Custom React Flow Polish */
+.react-flow__node {
+  border-radius: 14px;
+}
+
+.react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #ffffff;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.react-flow__handle:hover {
+  transform: scale(1.25);
+}
+
+.react-flow__edge-path {
+  stroke-linecap: round;
+}
+
+.react-flow__controls {
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.12);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  color: #334155;
+}
+
+.react-flow__controls-button:hover {
+  background: #f8fafc;
+}
+
+.react-flow__minimap {
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.1);
+}
+
+/* Subtle custom scrollbars for studio panels */
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Studio Canvas live layer animations (matches exported styles.css) */
+@keyframes fw-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+@keyframes fw-pulse {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.07; }
+}
+@keyframes fw-spin {
+  from { rotate: 0deg; }
+  to { rotate: 360deg; }
+}
+@keyframes fw-bounce {
+  0%, 100% { translate: 0 0; }
+  40% { translate: 0 -14px; }
+  65% { translate: 0 -5px; }
+}
+@keyframes fw-wiggle {
+  0%, 100% { rotate: 0deg; }
+  25% { rotate: -6deg; }
+  75% { rotate: 6deg; }
+}
+.fw-anim-float { animation: fw-float 3.2s ease-in-out infinite; }
+.fw-anim-pulse { animation: fw-pulse 2s ease-in-out infinite; }
+.fw-anim-spin { animation: fw-spin 10s linear infinite; }
+.fw-anim-bounce { animation: fw-bounce 1.8s ease-in-out infinite; }
+.fw-anim-wiggle { animation: fw-wiggle 1.8s ease-in-out infinite; }

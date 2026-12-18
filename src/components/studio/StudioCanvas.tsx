@@ -1,0 +1,859 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Eye,
+  EyeOff,
+  Grid3x3,
+  Magnet,
+  RotateCw,
+  Sparkles,
+  Trash2,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import {
+  buildArtboardBgCss,
+  buildBackgroundCss,
+  buildClipPathCss,
+  buildFilterCss,
+  buildShadowCss,
+  buildSvgPathD,
+  getAnimationClass,
+} from '../../lib/canvasCss';
+import { useProjectStore } from '../../store/useProjectStore';
+import type { CanvasLayer } from '../../types/schema';
+import { readMediaFileToLayer } from './MediaLibraryModal';
+import type { StudioTool } from './StudioToolbar';
+
+interface StudioCanvasProps {
+  activeTool: StudioTool;
+  onToolChange: (tool: StudioTool) => void;
+  brushColor: string;
+  brushWidth: number;
+}
+
+type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+interface InteractionState {
+  kind: 'move' | 'resize' | 'rotate';
+  layerId: string;
+  handle?: ResizeHandle;
+  startX: number;
+  startY: number;
+  origX: number;
+  origY: number;
+  origW: number;
+  origH: number;
+  origRot: number;
+  centerX?: number;
+  centerY?: number;
+  snapshot: import('../../types/schema').ProjectSchema;
+  moved: boolean;
+}
+
+const RESIZE_HANDLES: Array<{ id: ResizeHandle; cls: string; cursor: string }> = [
+  { id: 'nw', cls: '-top-1.5 -left-1.5', cursor: 'nwse-resize' },
+  { id: 'n', cls: '-top-1.5 left-1/2 -translate-x-1/2', cursor: 'ns-resize' },
+  { id: 'ne', cls: '-top-1.5 -right-1.5', cursor: 'nesw-resize' },
+  { id: 'e', cls: 'top-1/2 -right-1.5 -translate-y-1/2', cursor: 'ew-resize' },
+  { id: 'se', cls: '-bottom-1.5 -right-1.5', cursor: 'nwse-resize' },
+  { id: 's', cls: '-bottom-1.5 left-1/2 -translate-x-1/2', cursor: 'ns-resize' },
+  { id: 'sw', cls: '-bottom-1.5 -left-1.5', cursor: 'nesw-resize' },
+  { id: 'w', cls: 'top-1/2 -left-1.5 -translate-y-1/2', cursor: 'ew-resize' },
+];
+
+export function StudioCanvas({
+  activeTool,
+  onToolChange,
+  brushColor,
+  brushWidth,
+}: StudioCanvasProps) {
+  const { project, selectedPage, selectedLayer, dispatch } = useProjectStore();
+  const [zoom, setZoom] = useState(0.85);
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
+  const [drawingPoints, setDrawingPoints] = useState<Array<{ x: number; y: number }>>([]);
+  const [isDragOverFile, setIsDragOverFile] = useState(false);
+  const artboardRef = useRef<HTMLDivElement>(null);
+  const interactionRef = useRef<InteractionState | null>(null);
+
+  const artboard = selectedPage?.canvas;
+
+  const snap = (value: number) => {
+    if (!artboard?.snapToGrid) return Math.round(value);
+    const step = Math.max(4, artboard.gridSize || 20);
+    return Math.round(value / step) * step;
+  };
+
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const state = interactionRef.current;
+      if (!state || !selectedPage || !artboard) return;
+
+      const dx = (e.clientX - state.startX) / zoom;
+      const dy = (e.clientY - state.startY) / zoom;
+
+      if (state.kind === 'move') {
+        state.moved = true;
+        dispatch({
+          type: 'UPDATE_LAYER',
+          pageId: selectedPage.id,
+          layerId: state.layerId,
+          patch: { x: snap(state.origX + dx), y: snap(state.origY + dy) },
+          recordHistory: false,
+        });
+      } else if (state.kind === 'resize' && state.handle) {
+        state.moved = true;
+        let nextX = state.origX;
+        let nextY = state.origY;
+        let nextW = state.origW;
+        let nextH = state.origH;
+        const minSize = 12;
+
+        if (state.handle.includes('e')) nextW = Math.max(minSize, state.origW + dx);
+        if (state.handle.includes('s')) nextH = Math.max(minSize, state.origH + dy);
+        if (state.handle.includes('w')) {
+          const delta = Math.min(dx, state.origW - minSize);
+          nextX = state.origX + delta;
+          nextW = state.origW - delta;
+        }
+        if (state.handle.includes('n')) {
+          const delta = Math.min(dy, state.origH - minSize);
+          nextY = state.origY + delta;
+          nextH = state.origH - delta;
+        }
+
+        dispatch({
+          type: 'UPDATE_LAYER',
+          pageId: selectedPage.id,
+          layerId: state.layerId,
+          patch: {
+            x: snap(nextX),
+            y: snap(nextY),
+            width: Math.max(minSize, Math.round(nextW)),
+            height: Math.max(minSize, Math.round(nextH)),
+          },
+          recordHistory: false,
+        });
+      } else if (state.kind === 'rotate' && state.centerX !== undefined && state.centerY !== undefined) {
+        state.moved = true;
+        const angleRad = Math.atan2(e.clientY - state.centerY, e.clientX - state.centerX);
+        let deg = Math.round((angleRad * 180) / Math.PI + 90);
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+        dispatch({
+          type: 'UPDATE_LAYER',
+          pageId: selectedPage.id,
+          layerId: state.layerId,
+          patch: { rotation: deg },
+          recordHistory: false,
+        });
+      }
+    };
+
+    const handlePointerUp = () => {
+      const state = interactionRef.current;
+      if (state) {
+        if (state.moved) {
+          dispatch({ type: 'PUSH_SNAPSHOT', snapshot: state.snapshot });
+        }
+        interactionRef.current = null;
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [dispatch, selectedPage, artboard, zoom]);
+
+  if (!selectedPage) return null;
+
+  if (!artboard) {
+    return (
+      <main className="flex min-w-0 flex-1 flex-col items-center justify-center bg-slate-950 p-8 text-center text-slate-200">
+        <div className="max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-400 text-white shadow-lg">
+            <Sparkles className="h-6 w-6" />
+          </div>
+          <h2 className="text-lg font-bold text-white">
+            สตูดิโอออกแบบอิสระ ({selectedPage.name})
+          </h2>
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
+            วาง Layer ซ้อนทับ หมุนเอียง ปรับสี Gradient, Drop Shadow, Blend Mode, ฟิลเตอร์ภาพแบบ
+            Photoshop และวาดเส้นพู่กันได้อิสระ — ทุกอย่างจะถูก Export เป็นโค้ด HTML + CSS ให้อัตโนมัติ!
+          </p>
+          <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: 'INIT_CANVAS', pageId: selectedPage.id, template: 'poster' })
+              }
+              className="rounded-xl border border-indigo-500/50 bg-indigo-600/20 p-3 text-left transition hover:bg-indigo-600/35"
+            >
+              <div className="text-xs font-bold text-white">Hero โปสเตอร์</div>
+              <div className="mt-0.5 text-[10px] text-indigo-200">การ์ดกระจก + Blend</div>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: 'INIT_CANVAS', pageId: selectedPage.id, template: 'promo' })
+              }
+              className="rounded-xl border border-cyan-500/40 bg-cyan-600/15 p-3 text-left transition hover:bg-cyan-600/30"
+            >
+              <div className="text-xs font-bold text-white">แบนเนอร์มืด</div>
+              <div className="mt-0.5 text-[10px] text-cyan-200">แสงฟุ้ง Blur + Screen</div>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: 'INIT_CANVAS', pageId: selectedPage.id, template: 'blank' })
+              }
+              className="rounded-xl border border-slate-700 bg-slate-800 p-3 text-left transition hover:bg-slate-700"
+            >
+              <div className="text-xs font-bold text-white">Artboard เปล่า</div>
+              <div className="mt-0.5 text-[10px] text-slate-400">เริ่มสร้างเองทั้งหมด</div>
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const getLocalPoint = (clientX: number, clientY: number) => {
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: (clientX - rect.left) / zoom,
+      y: (clientY - rect.top) / zoom,
+    };
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget && activeTool !== 'brush') return;
+    const pt = getLocalPoint(e.clientX, e.clientY);
+
+    if (activeTool === 'brush') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrawingPoints([pt]);
+      return;
+    }
+
+    if (activeTool === 'select') {
+      dispatch({ type: 'SELECT_LAYER', layerId: null });
+      setEditingTextId(null);
+      return;
+    }
+
+    if (activeTool === 'image') return;
+
+    dispatch({
+      type: 'ADD_LAYER',
+      pageId: selectedPage.id,
+      layerType: activeTool,
+      overrides: { x: snap(pt.x - 80), y: snap(pt.y - 30) },
+    });
+    onToolChange('select');
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTool !== 'brush' || drawingPoints.length === 0) return;
+    const pt = getLocalPoint(e.clientX, e.clientY);
+    setDrawingPoints((prev) => [...prev, pt]);
+  };
+
+  const handleCanvasPointerUp = () => {
+    if (activeTool !== 'brush' || drawingPoints.length === 0) return;
+    const xs = drawingPoints.map((p) => p.x);
+    const ys = drawingPoints.map((p) => p.y);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    const maxX = Math.max(...xs);
+    const maxY = Math.max(...ys);
+    const w = Math.max(12, Math.round(maxX - minX));
+    const h = Math.max(12, Math.round(maxY - minY));
+    const relPoints = drawingPoints.map((p) => ({
+      x: Math.round((p.x - minX) * 10) / 10,
+      y: Math.round((p.y - minY) * 10) / 10,
+    }));
+    dispatch({
+      type: 'ADD_LAYER',
+      pageId: selectedPage.id,
+      layerType: 'path',
+      overrides: {
+        x: Math.round(minX),
+        y: Math.round(minY),
+        width: w,
+        height: h,
+        strokeColor: brushColor,
+        strokeWidth: brushWidth,
+        pathPoints: relPoints,
+      },
+    });
+    setDrawingPoints([]);
+  };
+
+  const startLayerMove = (e: React.PointerEvent, layer: CanvasLayer) => {
+    if (activeTool === 'brush') return;
+    e.stopPropagation();
+    dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+    if (layer.locked || editingTextId === layer.id) return;
+    interactionRef.current = {
+      kind: 'move',
+      layerId: layer.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: layer.x,
+      origY: layer.y,
+      origW: layer.width,
+      origH: layer.height,
+      origRot: layer.rotation,
+      snapshot: project,
+      moved: false,
+    };
+  };
+
+  const startResize = (e: React.PointerEvent, layer: CanvasLayer, handle: ResizeHandle) => {
+    e.stopPropagation();
+    if (layer.locked) return;
+    interactionRef.current = {
+      kind: 'resize',
+      layerId: layer.id,
+      handle,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: layer.x,
+      origY: layer.y,
+      origW: layer.width,
+      origH: layer.height,
+      origRot: layer.rotation,
+      snapshot: project,
+      moved: false,
+    };
+  };
+
+  const startRotate = (e: React.PointerEvent, layer: CanvasLayer) => {
+    e.stopPropagation();
+    if (layer.locked) return;
+    const rect = artboardRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const centerX = rect.left + (layer.x + layer.width / 2) * zoom;
+    const centerY = rect.top + (layer.y + layer.height / 2) * zoom;
+    interactionRef.current = {
+      kind: 'rotate',
+      layerId: layer.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: layer.x,
+      origY: layer.y,
+      origW: layer.width,
+      origH: layer.height,
+      origRot: layer.rotation,
+      centerX,
+      centerY,
+      snapshot: project,
+      moved: false,
+    };
+  };
+
+  const handleFileDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOverFile(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    try {
+      const pt = getLocalPoint(e.clientX, e.clientY);
+      const result = await readMediaFileToLayer(file);
+      const w = result.layerType === 'video' ? 380 : 300;
+      const h = result.layerType === 'video' ? 220 : 240;
+      dispatch({
+        type: 'ADD_LAYER',
+        pageId: selectedPage.id,
+        layerType: result.layerType,
+        overrides: {
+          name: result.name,
+          imageSrc: result.src,
+          x: snap(pt.x - w / 2),
+          y: snap(pt.y - h / 2),
+          width: w,
+          height: h,
+        },
+      });
+      if (result.warning) {
+        window.alert(result.warning);
+      }
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'ไม่สามารถนำเข้าไฟล์ได้');
+    }
+  };
+
+  const gridBg = artboard.showGrid
+    ? `linear-gradient(to right, rgba(100,116,139,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.14) 1px, transparent 1px)`
+    : undefined;
+
+  return (
+    <main className="flex min-w-0 flex-1 flex-col bg-slate-950 text-slate-200">
+      {/* Studio Top Mini-Bar */}
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/95 px-3 text-xs">
+        <div className="flex items-center gap-2">
+          <select
+            value={selectedPage.id}
+            onChange={(e) => dispatch({ type: 'SELECT_PAGE', pageId: e.target.value })}
+            className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-white outline-none focus:border-indigo-500"
+          >
+            {project.pages.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <span className="hidden font-mono text-[10px] text-slate-400 sm:inline">
+            {artboard.width} × {artboard.height}px
+          </span>
+          <button
+            type="button"
+            title="เปิด/ปิดการแสดง Artboard ในหน้าเว็บและไฟล์ Export"
+            onClick={() =>
+              dispatch({
+                type: 'UPDATE_CANVAS',
+                pageId: selectedPage.id,
+                patch: { enabled: !artboard.enabled },
+              })
+            }
+            className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+              artboard.enabled
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'bg-slate-800 text-slate-400'
+            }`}
+          >
+            {artboard.enabled ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+            {artboard.enabled ? 'Export เปิดอยู่' : 'ซ่อนจากเว็บ'}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            title="แสดง/ซ่อนตาราง Grid"
+            onClick={() =>
+              dispatch({
+                type: 'UPDATE_CANVAS',
+                pageId: selectedPage.id,
+                patch: { showGrid: !artboard.showGrid },
+              })
+            }
+            className={`rounded-md p-1.5 ${
+              artboard.showGrid ? 'bg-indigo-600/30 text-indigo-300' : 'text-slate-400 hover:bg-slate-800'
+            }`}
+          >
+            <Grid3x3 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="เปิด/ปิด Snap to Grid"
+            onClick={() =>
+              dispatch({
+                type: 'UPDATE_CANVAS',
+                pageId: selectedPage.id,
+                patch: { snapToGrid: !artboard.snapToGrid },
+              })
+            }
+            className={`rounded-md p-1.5 ${
+              artboard.snapToGrid ? 'bg-indigo-600/30 text-indigo-300' : 'text-slate-400 hover:bg-slate-800'
+            }`}
+          >
+            <Magnet className="h-3.5 w-3.5" />
+          </button>
+
+          <span className="mx-1 h-4 w-px bg-slate-700" />
+
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(0.4, Math.round((z - 0.1) * 10) / 10))}
+            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <ZoomOut className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom(0.85)}
+            className="w-12 rounded-md py-1 text-center font-mono text-[11px] text-slate-300 hover:bg-slate-800"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(1.6, Math.round((z + 0.1) * 10) / 10))}
+            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
+
+          <span className="mx-1 h-4 w-px bg-slate-700" />
+
+          <button
+            type="button"
+            title="ล้าง Layer ทั้งหมด"
+            onClick={() => {
+              if (window.confirm('ต้องการล้าง Layer ทั้งหมดในหน้านี้หรือไม่?')) {
+                dispatch({ type: 'CLEAR_CANVAS', pageId: selectedPage.id });
+              }
+            }}
+            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable Workspace Area */}
+      <div className="studio-scroll relative flex flex-1 items-start justify-center overflow-auto bg-[#0b1120] p-10">
+        <div
+          style={{
+            width: artboard.width * zoom,
+            height: artboard.height * zoom,
+            position: 'relative',
+            flexShrink: 0,
+          }}
+        >
+          <div
+            ref={artboardRef}
+            onPointerDown={handleCanvasPointerDown}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={handleCanvasPointerUp}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes('Files')) {
+                e.preventDefault();
+                setIsDragOverFile(true);
+              }
+            }}
+            onDragLeave={() => setIsDragOverFile(false)}
+            onDrop={(e) => void handleFileDrop(e)}
+            style={{
+              width: artboard.width,
+              height: artboard.height,
+              transform: `scale(${zoom})`,
+              transformOrigin: 'top left',
+              background: buildArtboardBgCss(artboard),
+              cursor:
+                activeTool === 'brush'
+                  ? 'crosshair'
+                  : activeTool === 'select'
+                    ? 'default'
+                    : 'crosshair',
+            }}
+            className={`relative overflow-hidden rounded-lg shadow-2xl ${
+              isDragOverFile ? 'ring-4 ring-cyan-400' : 'ring-1 ring-white/10'
+            }`}
+          >
+            {isDragOverFile && (
+              <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-indigo-950/65 text-2xl font-bold text-white backdrop-blur-xs">
+                วาง GIF / รูปภาพ / วิดีโอ ลงตรงนี้ได้เลย!
+              </div>
+            )}
+            {/* Optional Grid Overlay */}
+            {gridBg && (
+              <div
+                style={{
+                  backgroundImage: gridBg,
+                  backgroundSize: `${artboard.gridSize}px ${artboard.gridSize}px`,
+                }}
+                className="pointer-events-none absolute inset-0"
+              />
+            )}
+
+            {/* Render Layers */}
+            {artboard.layers.map((layer) => {
+              if (!layer.visible) return null;
+              const isSelected = selectedLayer?.id === layer.id;
+              const isEditing = editingTextId === layer.id;
+              const bg = buildBackgroundCss(
+                layer.fill,
+                layer.useGradient,
+                layer.gradientEnd,
+                layer.gradientAngle,
+              );
+              const filter = buildFilterCss(layer.filters);
+              const shadow = buildShadowCss(layer.shadow);
+              const clipPath = buildClipPathCss(layer.mask);
+              const animClass = getAnimationClass(layer.animation);
+              const radius =
+                layer.type === 'circle'
+                  ? 9999
+                  : layer.type === 'path'
+                    ? 0
+                    : layer.borderRadius;
+
+              return (
+                <div
+                  key={layer.id}
+                  onPointerDown={(e) => startLayerMove(e, layer)}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    if (
+                      (layer.type === 'text' || layer.type === 'button' || layer.type === 'sticker') &&
+                      !layer.locked
+                    ) {
+                      setEditingTextId(layer.id);
+                    }
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: layer.x,
+                    top: layer.y,
+                    width: layer.width,
+                    height: layer.height,
+                    transform: `rotate(${layer.rotation}deg)`,
+                    opacity: layer.opacity,
+                    mixBlendMode: layer.blendMode,
+                    cursor: layer.locked ? 'not-allowed' : activeTool === 'brush' ? 'crosshair' : 'move',
+                    userSelect: isEditing ? 'text' : 'none',
+                  }}
+                  className={`${animClass} ${isSelected ? 'ring-2 ring-indigo-500' : 'hover:ring-1 hover:ring-indigo-400/70'}`}
+                >
+                  {/* Inner visual surface so clip-path/filter never clip selection handles */}
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      filter,
+                      clipPath: clipPath !== 'none' ? clipPath : undefined,
+                      borderRadius: radius,
+                      boxShadow: layer.type !== 'path' ? shadow : 'none',
+                      border:
+                        layer.type !== 'path' && layer.strokeWidth > 0
+                          ? `${layer.strokeWidth}px ${layer.strokeStyle} ${layer.strokeColor}`
+                          : 'none',
+                      background: layer.type !== 'path' ? bg : 'transparent',
+                    }}
+                  >
+                  {/* Layer Body */}
+                  {layer.type === 'text' &&
+                    (isEditing ? (
+                      <textarea
+                        autoFocus
+                        value={layer.text}
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_LAYER',
+                            pageId: selectedPage.id,
+                            layerId: layer.id,
+                            patch: { text: e.target.value },
+                          })
+                        }
+                        onBlur={() => setEditingTextId(null)}
+                        style={{
+                          color: layer.color,
+                          fontFamily: layer.fontFamily,
+                          fontSize: layer.fontSize,
+                          fontWeight: layer.fontWeight,
+                          lineHeight: layer.lineHeight,
+                          letterSpacing: layer.letterSpacing,
+                          textAlign: layer.textAlign,
+                        }}
+                        className="h-full w-full resize-none bg-transparent p-0 outline-none"
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          color: layer.color,
+                          fontFamily: layer.fontFamily,
+                          fontSize: layer.fontSize,
+                          fontWeight: layer.fontWeight,
+                          lineHeight: layer.lineHeight,
+                          letterSpacing: layer.letterSpacing,
+                          textAlign: layer.textAlign,
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                        }}
+                        className="h-full w-full"
+                      >
+                        {layer.text}
+                      </div>
+                    ))}
+
+                  {layer.type === 'button' &&
+                    (isEditing ? (
+                      <input
+                        autoFocus
+                        value={layer.text}
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_LAYER',
+                            pageId: selectedPage.id,
+                            layerId: layer.id,
+                            patch: { text: e.target.value },
+                          })
+                        }
+                        onBlur={() => setEditingTextId(null)}
+                        onKeyDown={(e) => e.key === 'Enter' && setEditingTextId(null)}
+                        style={{ color: layer.color, fontSize: layer.fontSize, fontWeight: layer.fontWeight }}
+                        className="h-full w-full bg-transparent text-center outline-none"
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          color: layer.color,
+                          fontFamily: layer.fontFamily,
+                          fontSize: layer.fontSize,
+                          fontWeight: layer.fontWeight,
+                          letterSpacing: layer.letterSpacing,
+                        }}
+                        className="flex h-full w-full items-center justify-center"
+                      >
+                        {layer.text || 'ปุ่มกด'}
+                      </div>
+                    ))}
+
+                  {layer.type === 'image' && (
+                    <div
+                      style={{ borderRadius: radius }}
+                      className="h-full w-full overflow-hidden"
+                    >
+                      {layer.imageSrc ? (
+                        <img
+                          src={layer.imageSrc}
+                          alt={layer.name}
+                          draggable={false}
+                          style={{ objectFit: layer.imageFit }}
+                          className="h-full w-full"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-xs text-slate-500">
+                          {layer.name}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {layer.type === 'video' && (
+                    <div
+                      style={{ borderRadius: radius }}
+                      className="h-full w-full overflow-hidden"
+                    >
+                      {layer.imageSrc ? (
+                        <video
+                          src={layer.imageSrc}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          style={{ objectFit: layer.imageFit }}
+                          className="pointer-events-none h-full w-full"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">
+                          {layer.name}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {layer.type === 'sticker' &&
+                    (isEditing ? (
+                      <input
+                        autoFocus
+                        value={layer.text}
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_LAYER',
+                            pageId: selectedPage.id,
+                            layerId: layer.id,
+                            patch: { text: e.target.value },
+                          })
+                        }
+                        onBlur={() => setEditingTextId(null)}
+                        onKeyDown={(e) => e.key === 'Enter' && setEditingTextId(null)}
+                        style={{ fontSize: Math.min(layer.fontSize, 64) }}
+                        className="h-full w-full bg-transparent text-center outline-none"
+                      />
+                    ) : (
+                      <div
+                        style={{ fontSize: layer.fontSize, lineHeight: 1 }}
+                        className="flex h-full w-full items-center justify-center select-none"
+                      >
+                        {layer.text || '✨'}
+                      </div>
+                    ))}
+
+                  {layer.type === 'path' && (
+                    <svg
+                      viewBox={`0 0 ${Math.max(1, layer.width)} ${Math.max(1, layer.height)}`}
+                      className="h-full w-full overflow-visible"
+                      preserveAspectRatio="none"
+                    >
+                      <path
+                        d={buildSvgPathD(layer.pathPoints)}
+                        fill="none"
+                        stroke={layer.strokeColor}
+                        strokeWidth={Math.max(1, layer.strokeWidth || 4)}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  )}
+                  </div>
+
+                  {/* Linked Badge (unclipped) */}
+                  {layer.targetPageId && (
+                    <span className="pointer-events-none absolute -bottom-5 left-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white shadow">
+                      → {project.pages.find((p) => p.id === layer.targetPageId)?.name ?? 'ลิงก์'}
+                    </span>
+                  )}
+
+                  {/* Resize & Rotate Handles */}
+                  {isSelected && !layer.locked && !isEditing && (
+                    <>
+                      <button
+                        type="button"
+                        onPointerDown={(e) => startRotate(e, layer)}
+                        title="ลากเพื่อหมุน (กด Shift เพื่อล็อกทีละ 15°)"
+                        className="absolute -top-8 left-1/2 flex h-5 w-5 -translate-x-1/2 cursor-grab items-center justify-center rounded-full border border-indigo-500 bg-white text-indigo-600 shadow"
+                      >
+                        <RotateCw className="h-3 w-3" />
+                      </button>
+                      <span className="pointer-events-none absolute -top-3.5 left-1/2 h-3.5 w-px -translate-x-1/2 bg-indigo-500" />
+                      {RESIZE_HANDLES.map((h) => (
+                        <div
+                          key={h.id}
+                          onPointerDown={(e) => startResize(e, layer, h.id)}
+                          style={{ cursor: h.cursor }}
+                          className={`absolute h-3 w-3 rounded-sm border-2 border-indigo-600 bg-white shadow-xs ${h.cls}`}
+                        />
+                      ))}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Live Freehand Drawing Preview */}
+            {drawingPoints.length > 0 && (
+              <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
+                <path
+                  d={buildSvgPathD(drawingPoints)}
+                  fill="none"
+                  stroke={brushColor}
+                  strokeWidth={brushWidth}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom status bar */}
+      <div className="flex h-7 shrink-0 items-center justify-between border-t border-slate-800 bg-slate-900 px-3 text-[10px] text-slate-400">
+        <span>
+          {activeTool === 'brush'
+            ? 'โหมดพู่กัน: ลากวาดบนกระดานได้เลย กด V เพื่อกลับโหมดเลือก'
+            : activeTool === 'select'
+              ? 'ลากย้าย / ขยาย 8 มุม / หมุนด้านบน • ดับเบิลคลิกข้อความเพื่อแก้ • กด Delete ลบ Layer'
+              : `คลิกบนกระดานเพื่อวาง "${activeTool}"`}
+        </span>
+        <span className="font-mono">{artboard.layers.length} layers</span>
+      </div>
+    </main>
+  );
+}

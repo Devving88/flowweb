@@ -1,0 +1,785 @@
+import { createContext, createElement, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import { createPageFromTemplate, createSection, type PageTemplateKey } from '../data/blockCatalog';
+import { createStarterProject } from '../data/starterProject';
+import { THEME_PRESETS } from '../data/themePresets';
+import { ensureUniqueSlug } from '../lib/slug';
+import {
+  DEFAULT_FILTERS,
+  createCanvasLayer,
+  createEmptyArtboard,
+  createStarterArtboard,
+  type ArtboardTemplateKey,
+} from '../data/canvasCatalog';
+import type {
+  CanvasArtboard,
+  CanvasLayer,
+  CanvasLayerType,
+  PageData,
+  PagePosition,
+  ProjectSchema,
+  Section,
+  SectionType,
+  ThemeTokens,
+} from '../types/schema';
+
+const STORAGE_KEY = 'flowweb-project-v1';
+const MAX_HISTORY = 30;
+
+interface StoreState {
+  project: ProjectSchema;
+  past: ProjectSchema[];
+  future: ProjectSchema[];
+  selectedPageId: string;
+  selectedSectionId: string | null;
+  selectedLayerId: string | null;
+}
+
+type Action =
+  | { type: 'SELECT_PAGE'; pageId: string }
+  | { type: 'SELECT_SECTION'; sectionId: string | null }
+  | { type: 'SELECT_LAYER'; layerId: string | null }
+  | { type: 'INIT_CANVAS'; pageId: string; template: ArtboardTemplateKey }
+  | { type: 'UPDATE_CANVAS'; pageId: string; patch: Partial<Omit<CanvasArtboard, 'layers'>> }
+  | { type: 'ADD_LAYER'; pageId: string; layerType: CanvasLayerType; overrides?: Partial<CanvasLayer> }
+  | { type: 'UPDATE_LAYER'; pageId: string; layerId: string; patch: Partial<CanvasLayer>; recordHistory?: boolean }
+  | { type: 'DELETE_LAYER'; pageId: string; layerId: string }
+  | { type: 'DUPLICATE_LAYER'; pageId: string; layerId: string }
+  | { type: 'REORDER_LAYERS'; pageId: string; fromIndex: number; toIndex: number }
+  | { type: 'CLEAR_CANVAS'; pageId: string }
+  | { type: 'PUSH_SNAPSHOT'; snapshot: ProjectSchema }
+  | { type: 'RENAME_PROJECT'; name: string }
+  | { type: 'ADD_PAGE'; template: PageTemplateKey; name?: string; position?: PagePosition }
+  | { type: 'DELETE_PAGE'; pageId: string }
+  | { type: 'UPDATE_PAGE'; pageId: string; patch: Partial<Pick<PageData, 'name' | 'slug' | 'description'>> }
+  | { type: 'SET_HOME_PAGE'; pageId: string }
+  | { type: 'MOVE_PAGE'; pageId: string; position: PagePosition; recordHistory?: boolean }
+  | { type: 'ADD_SECTION'; pageId: string; sectionType: SectionType; index?: number }
+  | { type: 'DELETE_SECTION'; pageId: string; sectionId: string }
+  | { type: 'DUPLICATE_SECTION'; pageId: string; sectionId: string }
+  | { type: 'UPDATE_SECTION'; pageId: string; sectionId: string; updater: (section: Section) => Section }
+  | { type: 'REORDER_SECTIONS'; pageId: string; fromIndex: number; toIndex: number }
+  | { type: 'CONNECT_LINK'; sourcePageId: string; handleId: string; targetPageId: string }
+  | { type: 'DISCONNECT_LINK'; sourcePageId: string; handleId: string }
+  | { type: 'UPDATE_THEME'; patch: Partial<ThemeTokens> }
+  | { type: 'APPLY_THEME_PRESET'; presetId: string }
+  | { type: 'LOAD_PROJECT'; project: ProjectSchema }
+  | { type: 'RESET_DEMO' }
+  | { type: 'UNDO' }
+  | { type: 'REDO' };
+
+function stamp(project: ProjectSchema): ProjectSchema {
+  return { ...project, updatedAt: new Date().toISOString() };
+}
+
+function pushHistory(state: StoreState, nextProject: ProjectSchema): StoreState {
+  const past = [...state.past, state.project].slice(-MAX_HISTORY);
+  return {
+    ...state,
+    project: stamp(nextProject),
+    past,
+    future: [],
+  };
+}
+
+function mutateLinkByHandle(
+  section: Section,
+  handleId: string,
+  targetPageId: string | undefined,
+): Section {
+  if (handleId.startsWith('form:')) {
+    const targetSectionId = handleId.slice('form:'.length);
+    if (section.type === 'form' && section.id === targetSectionId) {
+      return { ...section, submitTargetPageId: targetPageId };
+    }
+    return section;
+  }
+
+  if (!handleId.startsWith('link:')) {
+    return section;
+  }
+  const parts = handleId.split(':');
+  if (parts.length < 3) return section;
+  const [, sectionId, linkId] = parts;
+  if (section.id !== sectionId) return section;
+
+  const patchLink = <T extends { id: string; targetPageId?: string }>(lnk: T): T =>
+    lnk.id === linkId ? { ...lnk, targetPageId } : lnk;
+
+  switch (section.type) {
+    case 'navbar':
+      return {
+        ...section,
+        links: section.links.map(patchLink),
+        cta: section.cta ? patchLink(section.cta) : undefined,
+      };
+    case 'hero':
+      return {
+        ...section,
+        primaryCta: patchLink(section.primaryCta),
+        secondaryCta: section.secondaryCta ? patchLink(section.secondaryCta) : undefined,
+      };
+    case 'content':
+      return {
+        ...section,
+        cta: section.cta ? patchLink(section.cta) : undefined,
+      };
+    case 'pricing':
+      return {
+        ...section,
+        tiers: section.tiers.map((tier) => ({
+          ...tier,
+          cta: patchLink(tier.cta),
+        })),
+      };
+    case 'cta':
+      return {
+        ...section,
+        cta: patchLink(section.cta),
+      };
+    case 'footer':
+      return {
+        ...section,
+        links: section.links.map(patchLink),
+      };
+    default:
+      return section;
+  }
+}
+
+function stripDeletedPageReferences(page: PageData, deletedPageId: string): PageData {
+  const clearLink = <T extends { targetPageId?: string }>(lnk: T): T =>
+    lnk.targetPageId === deletedPageId ? { ...lnk, targetPageId: undefined } : lnk;
+
+  return {
+    ...page,
+    sections: page.sections.map((section): Section => {
+      switch (section.type) {
+        case 'navbar':
+          return {
+            ...section,
+            links: section.links.map(clearLink),
+            cta: section.cta ? clearLink(section.cta) : undefined,
+          };
+        case 'hero':
+          return {
+            ...section,
+            primaryCta: clearLink(section.primaryCta),
+            secondaryCta: section.secondaryCta ? clearLink(section.secondaryCta) : undefined,
+          };
+        case 'content':
+          return {
+            ...section,
+            cta: section.cta ? clearLink(section.cta) : undefined,
+          };
+        case 'pricing':
+          return {
+            ...section,
+            tiers: section.tiers.map((t) => ({ ...t, cta: clearLink(t.cta) })),
+          };
+        case 'cta':
+          return { ...section, cta: clearLink(section.cta) };
+        case 'form':
+          return section.submitTargetPageId === deletedPageId
+            ? { ...section, submitTargetPageId: undefined }
+            : section;
+        case 'footer':
+          return { ...section, links: section.links.map(clearLink) };
+        default:
+          return section;
+      }
+    }),
+    canvas: page.canvas
+      ? {
+          ...page.canvas,
+          layers: page.canvas.layers.map((layer) =>
+            layer.targetPageId === deletedPageId ? { ...layer, targetPageId: undefined } : layer,
+          ),
+        }
+      : undefined,
+  };
+}
+
+function cloneSectionWithNewIds(section: Section): Section {
+  const raw = JSON.stringify(section);
+  const parsed = JSON.parse(raw) as Section;
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const remap = (obj: unknown): unknown => {
+    if (Array.isArray(obj)) return obj.map(remap);
+    if (obj && typeof obj === 'object') {
+      const record = obj as Record<string, unknown>;
+      const next: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(record)) {
+        if (k === 'id' && typeof v === 'string') {
+          next[k] = `${v}-copy-${suffix}`;
+        } else {
+          next[k] = remap(v);
+        }
+      }
+      return next;
+    }
+    return obj;
+  };
+  return remap(parsed) as Section;
+}
+
+function reducer(state: StoreState, action: Action): StoreState {
+  switch (action.type) {
+    case 'SELECT_PAGE': {
+      const target = state.project.pages.find((p) => p.id === action.pageId);
+      if (!target) return state;
+      return {
+        ...state,
+        selectedPageId: target.id,
+        selectedSectionId: target.sections[0]?.id ?? null,
+        selectedLayerId: target.canvas?.layers[target.canvas.layers.length - 1]?.id ?? null,
+      };
+    }
+    case 'SELECT_SECTION':
+      return { ...state, selectedSectionId: action.sectionId };
+
+    case 'SELECT_LAYER':
+      return { ...state, selectedLayerId: action.layerId };
+
+    case 'INIT_CANVAS': {
+      const fallbackTarget = state.project.pages.find((p) => p.id !== action.pageId)?.id;
+      const artboard = createStarterArtboard(action.template, fallbackTarget);
+      const pages = state.project.pages.map((p) =>
+        p.id === action.pageId ? { ...p, canvas: artboard } : p,
+      );
+      const next = pushHistory(state, { ...state.project, pages });
+      return {
+        ...next,
+        selectedLayerId: artboard.layers[artboard.layers.length - 1]?.id ?? null,
+      };
+    }
+
+    case 'UPDATE_CANVAS': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        const current = p.canvas ?? createEmptyArtboard(state.project.theme.primary);
+        return { ...p, canvas: { ...current, ...action.patch } };
+      });
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'ADD_LAYER': {
+      const layer = createCanvasLayer(action.layerType, action.overrides);
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        const current = p.canvas ?? createEmptyArtboard(state.project.theme.primary);
+        return {
+          ...p,
+          canvas: {
+            ...current,
+            enabled: true,
+            layers: [...current.layers, layer],
+          },
+        };
+      });
+      const next = pushHistory(state, { ...state.project, pages });
+      return { ...next, selectedLayerId: layer.id };
+    }
+
+    case 'UPDATE_LAYER': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        return {
+          ...p,
+          canvas: {
+            ...p.canvas,
+            layers: p.canvas.layers.map((l) => {
+              if (l.id !== action.layerId) return l;
+              return {
+                ...l,
+                ...action.patch,
+                filters: action.patch.filters
+                  ? { ...DEFAULT_FILTERS, ...l.filters, ...action.patch.filters }
+                  : l.filters,
+                shadow: action.patch.shadow ? { ...l.shadow, ...action.patch.shadow } : l.shadow,
+              };
+            }),
+          },
+        };
+      });
+      if (action.recordHistory === false) {
+        return { ...state, project: stamp({ ...state.project, pages }) };
+      }
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'DELETE_LAYER': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        return {
+          ...p,
+          canvas: {
+            ...p.canvas,
+            layers: p.canvas.layers.filter((l) => l.id !== action.layerId),
+          },
+        };
+      });
+      const nextPage = pages.find((p) => p.id === action.pageId);
+      const next = pushHistory(state, { ...state.project, pages });
+      const remaining = nextPage?.canvas?.layers ?? [];
+      return {
+        ...next,
+        selectedLayerId:
+          state.selectedLayerId === action.layerId
+            ? (remaining[remaining.length - 1]?.id ?? null)
+            : state.selectedLayerId,
+      };
+    }
+
+    case 'DUPLICATE_LAYER': {
+      let clonedId: string | null = null;
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        const idx = p.canvas.layers.findIndex((l) => l.id === action.layerId);
+        if (idx === -1) return p;
+        const orig = p.canvas.layers[idx];
+        const cloned = createCanvasLayer(orig.type, {
+          ...JSON.parse(JSON.stringify(orig)),
+          id: undefined,
+          name: `${orig.name} (Copy)`,
+          x: orig.x + 20,
+          y: orig.y + 20,
+          locked: false,
+        });
+        clonedId = cloned.id;
+        const nextLayers = [...p.canvas.layers];
+        nextLayers.splice(idx + 1, 0, cloned);
+        return { ...p, canvas: { ...p.canvas, layers: nextLayers } };
+      });
+      const next = pushHistory(state, { ...state.project, pages });
+      return { ...next, selectedLayerId: clonedId ?? state.selectedLayerId };
+    }
+
+    case 'REORDER_LAYERS': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        const list = [...p.canvas.layers];
+        if (
+          action.fromIndex < 0 ||
+          action.fromIndex >= list.length ||
+          action.toIndex < 0 ||
+          action.toIndex >= list.length ||
+          action.fromIndex === action.toIndex
+        ) {
+          return p;
+        }
+        const [moved] = list.splice(action.fromIndex, 1);
+        list.splice(action.toIndex, 0, moved);
+        return { ...p, canvas: { ...p.canvas, layers: list } };
+      });
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'CLEAR_CANVAS': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        return { ...p, canvas: { ...p.canvas, layers: [] } };
+      });
+      const next = pushHistory(state, { ...state.project, pages });
+      return { ...next, selectedLayerId: null };
+    }
+
+    case 'PUSH_SNAPSHOT': {
+      const past = [...state.past, action.snapshot].slice(-MAX_HISTORY);
+      return { ...state, past, future: [] };
+    }
+
+    case 'RENAME_PROJECT':
+      return pushHistory(state, { ...state.project, name: action.name });
+
+    case 'ADD_PAGE': {
+      const existingSlugs = state.project.pages.map((p) => p.slug);
+      const count = state.project.pages.length;
+      const defaultNames: Record<PageTemplateKey, [string, string]> = {
+        blank: [`หน้าใหม่ ${count + 1}`, `page-${count + 1}`],
+        landing: [`Landing ${count + 1}`, `landing-${count + 1}`],
+        pricing: ['ราคา', 'pricing'],
+        contact: ['ติดต่อเรา', 'contact'],
+        thankyou: ['ขอบคุณ', 'thank-you'],
+      };
+      const [fallbackName, fallbackSlug] = defaultNames[action.template];
+      const name = action.name?.trim() || fallbackName;
+      const slug = ensureUniqueSlug(action.name ? name : fallbackSlug, existingSlugs, 'page');
+      const position = action.position ?? {
+        x: 120 + (count % 3) * 380,
+        y: 120 + Math.floor(count / 3) * 320,
+      };
+      const newPage = createPageFromTemplate(action.template, name, slug, position);
+      const next = pushHistory(state, {
+        ...state.project,
+        pages: [...state.project.pages, newPage],
+      });
+      return {
+        ...next,
+        selectedPageId: newPage.id,
+        selectedSectionId: newPage.sections[0]?.id ?? null,
+      };
+    }
+
+    case 'DELETE_PAGE': {
+      if (state.project.pages.length <= 1) return state;
+      const target = state.project.pages.find((p) => p.id === action.pageId);
+      if (!target) return state;
+      let remaining = state.project.pages
+        .filter((p) => p.id !== action.pageId)
+        .map((p) => stripDeletedPageReferences(p, action.pageId));
+      if (target.isHome && remaining.length > 0) {
+        remaining = remaining.map((p, idx) => ({ ...p, isHome: idx === 0 }));
+      }
+      const nextSelected =
+        state.selectedPageId === action.pageId ? remaining[0].id : state.selectedPageId;
+      const selectedObj = remaining.find((p) => p.id === nextSelected);
+      const next = pushHistory(state, { ...state.project, pages: remaining });
+      return {
+        ...next,
+        selectedPageId: nextSelected,
+        selectedSectionId: selectedObj?.sections[0]?.id ?? null,
+      };
+    }
+
+    case 'UPDATE_PAGE': {
+      const otherSlugs = state.project.pages
+        .filter((p) => p.id !== action.pageId)
+        .map((p) => p.slug);
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        const nextSlug =
+          action.patch.slug !== undefined
+            ? ensureUniqueSlug(action.patch.slug, otherSlugs, 'page')
+            : p.slug;
+        return {
+          ...p,
+          ...action.patch,
+          slug: nextSlug,
+        };
+      });
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'SET_HOME_PAGE': {
+      const pages = state.project.pages.map((p) => ({
+        ...p,
+        isHome: p.id === action.pageId,
+      }));
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'MOVE_PAGE': {
+      const pages = state.project.pages.map((p) =>
+        p.id === action.pageId ? { ...p, position: action.position } : p,
+      );
+      if (action.recordHistory) {
+        return pushHistory(state, { ...state.project, pages });
+      }
+      return { ...state, project: stamp({ ...state.project, pages }) };
+    }
+
+    case 'ADD_SECTION': {
+      const newSection = createSection(action.sectionType);
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        const nextSections = [...p.sections];
+        if (action.index !== undefined) {
+          nextSections.splice(action.index, 0, newSection);
+        } else if (action.sectionType === 'navbar') {
+          nextSections.unshift(newSection);
+        } else {
+          // Insert before footer if one exists at the end
+          const footerIdx = nextSections.findIndex((s) => s.type === 'footer');
+          if (footerIdx !== -1 && action.sectionType !== 'footer') {
+            nextSections.splice(footerIdx, 0, newSection);
+          } else {
+            nextSections.push(newSection);
+          }
+        }
+        return { ...p, sections: nextSections };
+      });
+      const next = pushHistory(state, { ...state.project, pages });
+      return { ...next, selectedSectionId: newSection.id };
+    }
+
+    case 'DELETE_SECTION': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        return { ...p, sections: p.sections.filter((s) => s.id !== action.sectionId) };
+      });
+      const nextPage = pages.find((p) => p.id === action.pageId);
+      const next = pushHistory(state, { ...state.project, pages });
+      return {
+        ...next,
+        selectedSectionId:
+          state.selectedSectionId === action.sectionId
+            ? (nextPage?.sections[0]?.id ?? null)
+            : state.selectedSectionId,
+      };
+    }
+
+    case 'DUPLICATE_SECTION': {
+      let clonedId: string | null = null;
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        const idx = p.sections.findIndex((s) => s.id === action.sectionId);
+        if (idx === -1) return p;
+        const cloned = cloneSectionWithNewIds(p.sections[idx]);
+        clonedId = cloned.id;
+        const nextSections = [...p.sections];
+        nextSections.splice(idx + 1, 0, cloned);
+        return { ...p, sections: nextSections };
+      });
+      const next = pushHistory(state, { ...state.project, pages });
+      return { ...next, selectedSectionId: clonedId ?? state.selectedSectionId };
+    }
+
+    case 'UPDATE_SECTION': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        return {
+          ...p,
+          sections: p.sections.map((s) => (s.id === action.sectionId ? action.updater(s) : s)),
+        };
+      });
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'REORDER_SECTIONS': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        const list = [...p.sections];
+        if (
+          action.fromIndex < 0 ||
+          action.fromIndex >= list.length ||
+          action.toIndex < 0 ||
+          action.toIndex >= list.length ||
+          action.fromIndex === action.toIndex
+        ) {
+          return p;
+        }
+        const [moved] = list.splice(action.fromIndex, 1);
+        list.splice(action.toIndex, 0, moved);
+        return { ...p, sections: list };
+      });
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'CONNECT_LINK': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.sourcePageId) return p;
+        if (action.handleId.startsWith('canvas:')) {
+          const layerId = action.handleId.slice('canvas:'.length);
+          if (!p.canvas) return p;
+          return {
+            ...p,
+            canvas: {
+              ...p.canvas,
+              layers: p.canvas.layers.map((l) =>
+                l.id === layerId ? { ...l, targetPageId: action.targetPageId } : l,
+              ),
+            },
+          };
+        }
+        return {
+          ...p,
+          sections: p.sections.map((s) =>
+            mutateLinkByHandle(s, action.handleId, action.targetPageId),
+          ),
+        };
+      });
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'DISCONNECT_LINK': {
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.sourcePageId) return p;
+        if (action.handleId.startsWith('canvas:')) {
+          const layerId = action.handleId.slice('canvas:'.length);
+          if (!p.canvas) return p;
+          return {
+            ...p,
+            canvas: {
+              ...p.canvas,
+              layers: p.canvas.layers.map((l) =>
+                l.id === layerId ? { ...l, targetPageId: undefined } : l,
+              ),
+            },
+          };
+        }
+        return {
+          ...p,
+          sections: p.sections.map((s) => mutateLinkByHandle(s, action.handleId, undefined)),
+        };
+      });
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'UPDATE_THEME':
+      return pushHistory(state, {
+        ...state.project,
+        theme: { ...state.project.theme, ...action.patch },
+      });
+
+    case 'APPLY_THEME_PRESET': {
+      const preset = THEME_PRESETS.find((t) => t.id === action.presetId);
+      if (!preset) return state;
+      return pushHistory(state, {
+        ...state.project,
+        theme: { ...preset.tokens },
+      });
+    }
+
+    case 'LOAD_PROJECT': {
+      const firstPage = action.project.pages[0];
+      return {
+        project: stamp(action.project),
+        past: [...state.past, state.project].slice(-MAX_HISTORY),
+        future: [],
+        selectedPageId: firstPage?.id ?? '',
+        selectedSectionId: firstPage?.sections[0]?.id ?? null,
+        selectedLayerId: firstPage?.canvas?.layers[firstPage.canvas.layers.length - 1]?.id ?? null,
+      };
+    }
+
+    case 'RESET_DEMO': {
+      const demo = createStarterProject();
+      return {
+        project: demo,
+        past: [],
+        future: [],
+        selectedPageId: demo.pages[0].id,
+        selectedSectionId: demo.pages[0].sections[0]?.id ?? null,
+        selectedLayerId: null,
+      };
+    }
+
+    case 'UNDO': {
+      if (state.past.length === 0) return state;
+      const previous = state.past[state.past.length - 1];
+      const nextPast = state.past.slice(0, -1);
+      const validPage =
+        previous.pages.find((p) => p.id === state.selectedPageId) ?? previous.pages[0];
+      return {
+        project: previous,
+        past: nextPast,
+        future: [state.project, ...state.future].slice(0, MAX_HISTORY),
+        selectedPageId: validPage?.id ?? '',
+        selectedSectionId:
+          validPage?.sections.find((s) => s.id === state.selectedSectionId)?.id ??
+          validPage?.sections[0]?.id ??
+          null,
+        selectedLayerId:
+          validPage?.canvas?.layers.find((l) => l.id === state.selectedLayerId)?.id ??
+          validPage?.canvas?.layers[validPage.canvas.layers.length - 1]?.id ??
+          null,
+      };
+    }
+
+    case 'REDO': {
+      if (state.future.length === 0) return state;
+      const nextProject = state.future[0];
+      const nextFuture = state.future.slice(1);
+      const validPage =
+        nextProject.pages.find((p) => p.id === state.selectedPageId) ?? nextProject.pages[0];
+      return {
+        project: nextProject,
+        past: [...state.past, state.project].slice(-MAX_HISTORY),
+        future: nextFuture,
+        selectedPageId: validPage?.id ?? '',
+        selectedSectionId:
+          validPage?.sections.find((s) => s.id === state.selectedSectionId)?.id ??
+          validPage?.sections[0]?.id ??
+          null,
+        selectedLayerId:
+          validPage?.canvas?.layers.find((l) => l.id === state.selectedLayerId)?.id ??
+          validPage?.canvas?.layers[validPage.canvas.layers.length - 1]?.id ??
+          null,
+      };
+    }
+  }
+}
+
+function loadInitialState(): StoreState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as ProjectSchema;
+      if (parsed && Array.isArray(parsed.pages) && parsed.pages.length > 0 && parsed.theme) {
+        return {
+          project: parsed,
+          past: [],
+          future: [],
+          selectedPageId: parsed.pages[0].id,
+          selectedSectionId: parsed.pages[0].sections[0]?.id ?? null,
+          selectedLayerId: null,
+        };
+      }
+    }
+  } catch {
+    // Ignore invalid localStorage content
+  }
+
+  const starter = createStarterProject();
+  return {
+    project: starter,
+    past: [],
+    future: [],
+    selectedPageId: starter.pages[0].id,
+    selectedSectionId: starter.pages[0].sections[0]?.id ?? null,
+    selectedLayerId: null,
+  };
+}
+
+interface ProjectContextValue {
+  project: ProjectSchema;
+  selectedPage: PageData | undefined;
+  selectedSection: Section | undefined;
+  selectedLayer: CanvasLayer | undefined;
+  canUndo: boolean;
+  canRedo: boolean;
+  dispatch: React.Dispatch<Action>;
+}
+
+const ProjectContext = createContext<ProjectContextValue | null>(null);
+
+export function ProjectProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, undefined, loadInitialState);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.project));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [state.project]);
+
+  const value = useMemo<ProjectContextValue>(() => {
+    const selectedPage =
+      state.project.pages.find((p) => p.id === state.selectedPageId) ?? state.project.pages[0];
+    const selectedSection = selectedPage?.sections.find((s) => s.id === state.selectedSectionId);
+    const selectedLayer = selectedPage?.canvas?.layers.find((l) => l.id === state.selectedLayerId);
+    return {
+      project: state.project,
+      selectedPage,
+      selectedSection,
+      selectedLayer,
+      canUndo: state.past.length > 0,
+      canRedo: state.future.length > 0,
+      dispatch,
+    };
+  }, [state]);
+
+  return createElement(ProjectContext.Provider, { value }, children);
+}
+
+export function useProjectStore(): ProjectContextValue {
+  const ctx = useContext(ProjectContext);
+  if (!ctx) {
+    throw new Error('useProjectStore must be used inside ProjectProvider');
+  }
+  return ctx;
+}

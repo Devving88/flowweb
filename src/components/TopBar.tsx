@@ -1,0 +1,227 @@
+import { useRef, useState } from 'react';
+import {
+  Code2,
+  Download,
+  Eye,
+  GitBranch,
+  LayoutTemplate,
+  Paintbrush,
+  Redo2,
+  RotateCcw,
+  Undo2,
+  Upload,
+} from 'lucide-react';
+import { downloadProjectJson, parseProjectJson } from '../lib/exportZip';
+import { useProjectStore } from '../store/useProjectStore';
+
+export type WorkspaceMode = 'flow' | 'builder' | 'studio';
+
+interface TopBarProps {
+  mode: WorkspaceMode;
+  onModeChange: (mode: WorkspaceMode) => void;
+  onOpenPreview: () => void;
+  onOpenCode: () => void;
+}
+
+export function TopBar({ mode, onModeChange, onOpenPreview, onOpenCode }: TopBarProps) {
+  const { project, canUndo, canRedo, dispatch } = useProjectStore();
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(project.name);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const commitName = () => {
+    setEditingName(false);
+    const trimmed = draftName.trim();
+    if (trimmed && trimmed !== project.name) {
+      dispatch({ type: 'RENAME_PROJECT', name: trimmed });
+    } else {
+      setDraftName(project.name);
+    }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const loaded = parseProjectJson(raw);
+      dispatch({ type: 'LOAD_PROJECT', project: loaded });
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'ไม่สามารถนำเข้าไฟล์โปรเจกต์ได้');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleReset = () => {
+    if (window.confirm('ต้องการรีเซ็ตกลับไปเป็นโปรเจกต์ตัวอย่างเริ่มต้นหรือไม่? การแก้ไขปัจจุบันจะถูกล้าง')) {
+      dispatch({ type: 'RESET_DEMO' });
+    }
+  };
+
+  return (
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 shadow-xs">
+      {/* Brand + Project Name */}
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-cyan-500 text-white shadow-sm">
+            <GitBranch className="h-4 w-4" />
+          </div>
+          <span className="hidden text-sm font-extrabold tracking-tight text-slate-900 sm:inline">
+            FlowWeb
+          </span>
+        </div>
+
+        <span className="h-5 w-px bg-slate-200" />
+
+        {editingName ? (
+          <input
+            autoFocus
+            value={draftName}
+            onChange={(e) => setDraftName(e.target.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitName();
+              if (e.key === 'Escape') {
+                setDraftName(project.name);
+                setEditingName(false);
+              }
+            }}
+            className="w-44 rounded-md border border-indigo-400 bg-indigo-50/40 px-2 py-1 text-sm font-semibold text-slate-900 outline-none"
+          />
+        ) : (
+          <button
+            type="button"
+            title="คลิกเพื่อเปลี่ยนชื่อโปรเจกต์"
+            onClick={() => {
+              setDraftName(project.name);
+              setEditingName(true);
+            }}
+            className="max-w-44 truncate rounded-md px-2 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            {project.name}
+          </button>
+        )}
+      </div>
+
+      {/* Mode Switcher */}
+      <nav
+        className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1"
+        aria-label="มุมมองการทำงาน"
+      >
+        <button
+          type="button"
+          onClick={() => onModeChange('flow')}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            mode === 'flow'
+              ? 'bg-white text-indigo-700 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <GitBranch className="h-3.5 w-3.5" />
+          <span>ผัง Flow</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onModeChange('builder')}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            mode === 'builder'
+              ? 'bg-white text-indigo-700 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <LayoutTemplate className="h-3.5 w-3.5" />
+          <span>แต่งหน้าเว็บ</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onModeChange('studio')}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            mode === 'studio'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Paintbrush className="h-3.5 w-3.5" />
+          <span>สตูดิโออิสระ</span>
+        </button>
+      </nav>
+
+      {/* Actions */}
+      <div className="flex items-center gap-1.5">
+        <div className="hidden items-center gap-0.5 md:flex">
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={() => dispatch({ type: 'UNDO' })}
+            title="ย้อนกลับ (Undo)"
+            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <Undo2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            disabled={!canRedo}
+            onClick={() => dispatch({ type: 'REDO' })}
+            title="ทำซ้ำ (Redo)"
+            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <Redo2 className="h-4 w-4" />
+          </button>
+          <span className="mx-1 h-5 w-px bg-slate-200" />
+          <button
+            type="button"
+            onClick={() => downloadProjectJson(project)}
+            title="บันทึกโปรเจกต์ (.json)"
+            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+          >
+            <Download className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            title="นำเข้าโปรเจกต์ (.json)"
+            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+          >
+            <Upload className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            title="รีเซ็ตเป็นโปรเจกต์ตัวอย่าง"
+            className="rounded-lg p-1.5 text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportFile}
+            className="hidden"
+          />
+        </div>
+
+        <span className="mx-1 hidden h-5 w-px bg-slate-200 md:block" />
+
+        <button
+          type="button"
+          onClick={onOpenPreview}
+          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Preview</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenCode}
+          className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+        >
+          <Code2 className="h-3.5 w-3.5" />
+          <span>ดูโค้ด / Export</span>
+        </button>
+      </div>
+    </header>
+  );
+}

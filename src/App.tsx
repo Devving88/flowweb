@@ -1,0 +1,58 @@
+import { useState } from 'react';
+import { BuilderView } from './components/builder/BuilderView';
+import { FlowCanvas } from './components/flow/FlowCanvas';
+import { CodeExportModal } from './components/modals/CodeExportModal';
+import { PreviewModal } from './components/modals/PreviewModal';
+import { DesignStudioView } from './components/studio/DesignStudioView';
+import { TopBar, type WorkspaceMode } from './components/TopBar';
+import { ProjectProvider, useProjectStore } from './store/useProjectStore';
+
+function FlowWebShell() {
+  const { selectedPage, dispatch } = useProjectStore();
+  const [mode, setMode] = useState<WorkspaceMode>('flow');
+  const [showPreview, setShowPreview] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+
+  const handleOpenBuilder = (pageId: string) => {
+    dispatch({ type: 'SELECT_PAGE', pageId });
+    setMode('builder');
+  };
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
+      <TopBar
+        mode={mode}
+        onModeChange={setMode}
+        onOpenPreview={() => setShowPreview(true)}
+        onOpenCode={() => setShowCode(true)}
+      />
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {mode === 'flow' ? (
+          <FlowCanvas onOpenBuilder={handleOpenBuilder} />
+        ) : mode === 'builder' ? (
+          <BuilderView />
+        ) : (
+          <DesignStudioView />
+        )}
+      </div>
+
+      {showPreview && (
+        <PreviewModal
+          initialPageId={selectedPage?.id}
+          onClose={() => setShowPreview(false)}
+        />
+      )}
+
+      {showCode && <CodeExportModal onClose={() => setShowCode(false)} />}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ProjectProvider>
+      <FlowWebShell />
+    </ProjectProvider>
+  );
+}
