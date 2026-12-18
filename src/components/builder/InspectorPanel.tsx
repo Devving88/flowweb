@@ -8,11 +8,11 @@ import type { LinkRef, PageData, Section } from '../../types/schema';
 type InspectorTab = 'section' | 'page' | 'theme';
 
 function FieldLabel({ children }: { children: string }) {
-  return <label className="mb-1.5 block text-[12.5px] font-semibold text-slate-700">{children}</label>;
+  return <label className="mb-1.5 block text-[13.5px] font-bold text-slate-800">{children}</label>;
 }
 
 const inputCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-900 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100';
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[14.5px] text-slate-950 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 
 interface LinkEditorProps {
   title: string;
@@ -26,7 +26,7 @@ function LinkEditor({ title, link, pages, onChange, onRemove }: LinkEditorProps)
   return (
     <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold text-slate-700">{title}</span>
+        <span className="text-[13px] font-bold text-slate-800">{title}</span>
         {onRemove && (
           <button
             type="button"
@@ -215,8 +215,8 @@ export function InspectorPanel() {
                       }`}
                     >
                       <div>
-                        <div className="text-xs font-bold text-slate-900">{preset.name}</div>
-                        <div className="text-[10px] text-slate-500">{preset.description}</div>
+                        <div className="text-[14px] font-bold text-slate-950">{preset.name}</div>
+                        <div className="text-xs text-slate-600">{preset.description}</div>
                       </div>
                       <div className="flex shrink-0 -space-x-1">
                         {[preset.tokens.primary, preset.tokens.accent, preset.tokens.background].map(
@@ -250,7 +250,7 @@ export function InspectorPanel() {
                 ] as const
               ).map(([key, label]) => (
                 <div key={key} className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-slate-700">{label}</span>
+                  <span className="text-[13.5px] font-semibold text-slate-800">{label}</span>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="color"
@@ -300,7 +300,7 @@ export function InspectorPanel() {
                 </select>
               </div>
               <div>
-                <div className="flex justify-between text-[11px] font-semibold text-slate-600">
+                <div className="flex justify-between text-[13px] font-bold text-slate-800">
                   <span>ความโค้งมุม (Border Radius)</span>
                   <span>{project.theme.borderRadius}px</span>
                 </div>

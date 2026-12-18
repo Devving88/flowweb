@@ -43,7 +43,7 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
 
   return (
     <div
-      className={`group relative w-80 rounded-2xl border bg-white text-left transition ${
+      className={`group relative w-[340px] rounded-2xl border-2 bg-white text-left transition ${
         isSelected
           ? 'border-indigo-500 shadow-lg shadow-indigo-500/15 ring-2 ring-indigo-500/20'
           : 'border-slate-200 shadow-md shadow-slate-900/5 hover:border-indigo-300'
@@ -68,10 +68,10 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
                 HOME
               </span>
             )}
-            <h3 className="truncate text-base font-bold text-slate-900">{page.name}</h3>
+            <h3 className="truncate text-[18px] font-extrabold text-slate-950">{page.name}</h3>
           </div>
-          <div className="mt-0.5 flex items-center gap-1 font-mono text-xs text-slate-500">
-            <FileCode2 className="h-3 w-3 shrink-0" />
+          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[13px] font-medium text-slate-600">
+            <FileCode2 className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{filename}</span>
           </div>
         </div>
@@ -106,24 +106,24 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
 
       {/* Section Wireframe Preview */}
       <div className="px-3.5 py-2.5">
-        <div className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+        <div className="mb-2 text-xs font-bold tracking-wide text-slate-700 uppercase">
           โครงสร้างหน้า ({page.sections.length} Sections)
         </div>
         <div className="flex flex-wrap gap-1.5">
           {page.sections.length === 0 ? (
-            <span className="text-xs text-slate-400">ยังไม่มี Section</span>
+            <span className="text-sm text-slate-500">ยังไม่มี Section</span>
           ) : (
             page.sections.map((section) => (
               <span
                 key={section.id}
-                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${SECTION_BADGE_COLORS[section.type]}`}
+                className={`rounded-md px-2.5 py-1 text-xs font-bold ${SECTION_BADGE_COLORS[section.type]}`}
               >
                 {SECTION_SHORT_LABELS[section.type]}
               </span>
             ))
           )}
           {page.canvas?.enabled && page.canvas.layers.length > 0 && (
-            <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white">
+            <span className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
               Studio ({page.canvas.layers.length})
             </span>
           )}
@@ -132,8 +132,8 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
 
       {/* Outgoing interactive link handles */}
       {anchors.length > 0 && (
-        <div className="border-t border-slate-100 px-3.5 py-2.5">
-          <div className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+        <div className="border-t border-slate-200 px-3.5 py-3">
+          <div className="mb-2 text-xs font-bold tracking-wide text-slate-700 uppercase">
             จุดเชื่อมลิงก์ (ลากจุดขวาไปหน้าอื่น)
           </div>
           <div className="space-y-1.5">
@@ -143,20 +143,20 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
                 anchor.kind === 'form'
                   ? '!bg-rose-500'
                   : anchor.kind === 'cta'
-                    ? '!bg-indigo-500'
-                    : '!bg-slate-400';
+                    ? '!bg-indigo-600'
+                    : '!bg-slate-600';
 
               return (
                 <div
                   key={anchor.handleId}
-                  className="relative flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs"
+                  className="relative flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-[13.5px]"
                 >
-                  <span className="truncate font-medium text-slate-700">{anchor.label}</span>
+                  <span className="truncate font-semibold text-slate-900">{anchor.label}</span>
                   <span
-                    className={`shrink-0 truncate rounded px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`shrink-0 truncate rounded-md px-2 py-0.5 text-xs font-bold ${
                       targetLabel
-                        ? 'bg-indigo-50 text-indigo-700'
-                        : 'bg-slate-200/70 text-slate-500'
+                        ? 'bg-indigo-100 text-indigo-800'
+                        : 'bg-slate-200 text-slate-600'
                     }`}
                   >
                     {targetLabel ? `→ ${targetLabel}` : 'ยังไม่เชื่อม'}
@@ -165,7 +165,7 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
                     type="source"
                     position={Position.Right}
                     id={anchor.handleId}
-                    className={`!-right-[18px] !top-1/2 !h-3 !w-3 !-translate-y-1/2 !border-2 !border-white ${dotColor}`}
+                    className={`!-right-[20px] !top-1/2 !h-3.5 !w-3.5 !-translate-y-1/2 !border-2 !border-white ${dotColor}`}
                     title={`ลากเพื่อเชื่อม "${anchor.label}" ไปยังหน้าปลายทาง`}
                   />
                 </div>
@@ -182,9 +182,9 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
           e.stopPropagation();
           onEditPage(page.id);
         }}
-        className="nodrag flex w-full items-center justify-center gap-1.5 rounded-b-2xl border-t border-slate-100 bg-slate-50/50 py-2.5 text-[13px] font-semibold text-indigo-600 transition hover:bg-indigo-50"
+        className="nodrag flex w-full items-center justify-center gap-2 rounded-b-2xl border-t border-slate-200 bg-slate-50 py-3 text-sm font-bold text-indigo-700 transition hover:bg-indigo-50"
       >
-        <Pencil className="h-3 w-3" />
+        <Pencil className="h-4 w-4" />
         เปิดแต่งหน้าเว็บ
       </button>
     </div>

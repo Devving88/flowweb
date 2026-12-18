@@ -124,11 +124,11 @@ export function MediaLibraryModal({
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <Sparkles className="h-4 w-4 text-amber-400" />
+            <h2 className="flex items-center gap-2 text-base font-bold text-white">
+              <Sparkles className="h-5 w-5 text-amber-400" />
               นำเข้า GIF / รูปภาพ / วิดีโอ และของตกแต่ง
             </h2>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[13px] text-slate-300">
               วางบน Artboard แล้วใส่ Mask รูปทรง, ฟิลเตอร์, Blend Mode และ Animation ต่อได้เลย
             </p>
           </div>
@@ -157,10 +157,10 @@ export function MediaLibraryModal({
                 setTab(item.id);
                 setStatusMsg(null);
               }}
-              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13.5px] font-bold transition ${
                 tab === item.id
                   ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
               }`}
             >
               <item.icon className="h-3.5 w-3.5" />

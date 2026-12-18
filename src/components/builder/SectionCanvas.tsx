@@ -129,9 +129,9 @@ export function SectionCanvas() {
     <main className="flex min-w-0 flex-1 flex-col bg-slate-100">
       {/* Canvas Toolbar */}
       <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4">
-        <div className="flex min-w-0 items-center gap-2 text-xs">
-          <span className="truncate font-bold text-slate-900">{selectedPage.name}</span>
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-500">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          <span className="truncate font-bold text-slate-950">{selectedPage.name}</span>
+          <span className="rounded bg-slate-200 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
             {getPageFilename(selectedPage)}
           </span>
         </div>
@@ -237,7 +237,7 @@ export function SectionCanvas() {
 
       {/* Live Preview Frame */}
       {selectedPage.canvas?.enabled && selectedPage.canvas.layers.some((l) => l.visible) && (
-        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-1.5 text-[11px] font-medium text-indigo-800">
+        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-2 text-[13px] font-semibold text-indigo-900">
           <span>
             หน้านี้มีงานออกแบบจาก <strong>สตูดิโออิสระ</strong> ({selectedPage.canvas.layers.length} Layers) — จะแสดงเหนือ Section ใน Preview และไฟล์ Export
           </span>

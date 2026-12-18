@@ -37,10 +37,15 @@ import { getPageFilename } from '../../lib/slug';
 import { useProjectStore } from '../../store/useProjectStore';
 import { extractPageLinkAnchors } from '../../types/schema';
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
+import { FlowLinkEdge, type FlowLinkEdgeType } from './FlowLinkEdge';
 import { PageNodeCard, type FlowPageNode } from './PageNodeCard';
 
 const nodeTypes = {
   pageNode: PageNodeCard,
+};
+
+const edgeTypes = {
+  flowLink: FlowLinkEdge,
 };
 
 interface FlowCanvasProps {
@@ -111,44 +116,79 @@ function FlowCanvasInner({
     setNodes(derivedNodes);
   }, [derivedNodes, setNodes]);
 
-  const edges = useMemo<Edge[]>(() => {
-    const list: Edge[] = [];
+  const handleDisconnectLink = useCallback(
+    (sourcePageId: string, handleId: string) => {
+      dispatch({ type: 'DISCONNECT_LINK', sourcePageId, handleId });
+    },
+    [dispatch],
+  );
+
+  const handleChangeLinkTarget = useCallback(
+    (sourcePageId: string, handleId: string, nextTargetPageId: string) => {
+      dispatch({
+        type: 'CONNECT_LINK',
+        sourcePageId,
+        handleId,
+        targetPageId: nextTargetPageId,
+      });
+    },
+    [dispatch],
+  );
+
+  const pageSummaries = useMemo(
+    () => project.pages.map((p) => ({ id: p.id, name: p.name })),
+    [project.pages],
+  );
+
+  const edges = useMemo<FlowLinkEdgeType[]>(() => {
+    const list: FlowLinkEdgeType[] = [];
     for (const page of project.pages) {
       const anchors = extractPageLinkAnchors(page);
       for (const anchor of anchors) {
         if (!anchor.targetPageId) continue;
-        // Skip self-loops to navbar active links for visual clarity only if user wants? Keep subtle self-loops hidden on canvas so the flow stays readable
         if (anchor.targetPageId === page.id) continue;
         const targetExists = project.pages.some((p) => p.id === anchor.targetPageId);
         if (!targetExists) continue;
 
         const strokeColor =
-          anchor.kind === 'form' ? '#e11d48' : anchor.kind === 'cta' ? '#4f46e5' : '#64748b';
+          anchor.kind === 'form' ? '#e11d48' : anchor.kind === 'cta' ? '#4f46e5' : '#475569';
 
         list.push({
           id: `${page.id}::${anchor.handleId}::${anchor.targetPageId}`,
+          type: 'flowLink',
           source: page.id,
           sourceHandle: anchor.handleId,
           target: anchor.targetPageId,
           targetHandle: 'page-in',
-          type: 'smoothstep',
           animated: anchor.kind === 'form',
+          interactionWidth: 28,
+          reconnectable: true,
           style: {
             stroke: strokeColor,
-            strokeWidth: anchor.kind === 'link' ? 1.5 : 2.25,
-            opacity: anchor.kind === 'link' ? 0.6 : 0.95,
+            strokeWidth: anchor.kind === 'link' ? 2 : 2.75,
           },
           markerEnd: {
             type: MarkerType.ArrowClosed,
             color: strokeColor,
-            width: 18,
-            height: 18,
+            width: 20,
+            height: 20,
+          },
+          data: {
+            sourcePageId: page.id,
+            sourceHandle: anchor.handleId,
+            targetPageId: anchor.targetPageId,
+            label: anchor.label,
+            kind: anchor.kind,
+            strokeColor,
+            pages: pageSummaries,
+            onDelete: handleDisconnectLink,
+            onChangeTarget: handleChangeLinkTarget,
           },
         });
       }
     }
     return list;
-  }, [project.pages]);
+  }, [project.pages, pageSummaries, handleDisconnectLink, handleChangeLinkTarget]);
 
   const lastDragPosRef = useRef<Record<string, { x: number; y: number }>>({});
 
@@ -190,6 +230,40 @@ function FlowCanvasInner({
         handleId: connection.sourceHandle,
         targetPageId: connection.target,
       });
+    },
+    [dispatch],
+  );
+
+  const handleReconnect = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      if (oldEdge.source && oldEdge.sourceHandle) {
+        if (
+          newConnection.source === oldEdge.source &&
+          newConnection.sourceHandle === oldEdge.sourceHandle &&
+          newConnection.target
+        ) {
+          dispatch({
+            type: 'CONNECT_LINK',
+            sourcePageId: oldEdge.source,
+            handleId: oldEdge.sourceHandle,
+            targetPageId: newConnection.target,
+          });
+          return;
+        }
+        dispatch({
+          type: 'DISCONNECT_LINK',
+          sourcePageId: oldEdge.source,
+          handleId: oldEdge.sourceHandle,
+        });
+      }
+      if (newConnection.source && newConnection.sourceHandle && newConnection.target) {
+        dispatch({
+          type: 'CONNECT_LINK',
+          sourcePageId: newConnection.source,
+          handleId: newConnection.sourceHandle,
+          targetPageId: newConnection.target,
+        });
+      }
     },
     [dispatch],
   );
@@ -443,8 +517,11 @@ function FlowCanvasInner({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={handleNodesChange}
         onConnect={handleConnect}
+        onReconnect={handleReconnect}
+        edgesReconnectable
         onEdgesDelete={handleEdgesDelete}
         onNodeClick={(_, node) => dispatch({ type: 'SELECT_PAGE', pageId: node.id })}
         onNodeDoubleClick={(_, node) => onOpenBuilder(node.id)}
@@ -453,7 +530,7 @@ function FlowCanvasInner({
         onPaneContextMenu={handlePaneContextMenu}
         onPaneClick={() => setContextMenu(null)}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        fitViewOptions={{ padding: 0.14, minZoom: 0.8 }}
         minZoom={0.25}
         maxZoom={1.75}
         deleteKeyCode={['Backspace', 'Delete']}
@@ -515,10 +592,10 @@ function FlowCanvasInner({
 
       {/* Helpful usage tip */}
       {showHint && (
-        <div className="absolute right-4 top-4 z-10 flex max-w-sm items-start gap-2.5 rounded-2xl border border-indigo-100 bg-white/95 px-3.5 py-2.5 text-xs text-slate-600 shadow-md backdrop-blur">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+        <div className="absolute right-4 top-4 z-10 flex max-w-md items-start gap-2.5 rounded-2xl border border-indigo-200 bg-white px-4 py-3 text-[13.5px] text-slate-800 shadow-lg">
+          <Info className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
           <div className="leading-relaxed">
-            <strong className="text-slate-800">เคล็ดลับ:</strong> ลากจุดกลมด้านขวาของปุ่ม/ฟอร์ม ไปเชื่อมกับจุดซ้ายของหน้าปลายทางเพื่อสร้างลิงก์ HTML อัตโนมัติ (ดับเบิลคลิกที่หน้าเพื่อแต่ง Section, คลิกเส้นแล้วกด Delete เพื่อลบ)
+            <strong className="text-slate-950">วิธีแก้/ลบเส้น:</strong> คลิกปุ่ม <strong>×</strong> กลางเส้นเพื่อเปลี่ยนหน้าปลายทางหรือลบเส้นได้ทันที • หรือลากปลายเส้นย้ายไปหน้าอื่นได้เลย
           </div>
           <button
             type="button"

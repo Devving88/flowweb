@@ -57,11 +57,11 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <FileCode2 className="h-4 w-4 text-indigo-400" />
+            <h2 className="flex items-center gap-2 text-base font-bold text-white">
+              <FileCode2 className="h-5 w-5 text-indigo-400" />
               โค้ด HTML5 + CSS3 พร้อมใช้งาน
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-[13px] text-slate-300">
               สร้างทั้งหมด {files.length} ไฟล์ ({files.filter((f) => f.language === 'html').length} หน้า HTML + styles.css)
             </p>
           </div>
@@ -157,7 +157,7 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
 
         {/* Code Content */}
         <div className="studio-scroll flex-1 overflow-auto bg-[#0b1120] p-5">
-          <pre className="font-mono text-[12.5px] leading-relaxed text-slate-200">
+          <pre className="font-mono text-[14px] leading-relaxed text-slate-100">
             <code>{activeFile?.content ?? ''}</code>
           </pre>
         </div>

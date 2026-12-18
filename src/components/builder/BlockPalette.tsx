@@ -131,10 +131,10 @@ export function BlockPalette() {
                     ],
                   });
                 }}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13.5px] font-medium transition ${
                   active
-                    ? 'bg-indigo-50 font-semibold text-indigo-700'
-                    : 'text-slate-700 hover:bg-slate-100'
+                    ? 'bg-indigo-100 font-bold text-indigo-800'
+                    : 'text-slate-800 hover:bg-slate-100'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-1.5 truncate">
@@ -257,12 +257,12 @@ export function BlockPalette() {
                       ],
                     });
                   }}
-                  className={`group flex cursor-pointer items-center justify-between rounded-lg border px-2 py-1.5 text-xs transition ${
+                  className={`group flex cursor-pointer items-center justify-between rounded-lg border px-2.5 py-2 text-[13.5px] transition ${
                     isOver
                       ? 'border-indigo-400 bg-indigo-50'
                       : active
-                        ? 'border-indigo-300 bg-indigo-50/70 text-indigo-800'
-                        : 'border-transparent bg-slate-50 text-slate-700 hover:border-slate-200 hover:bg-slate-100'
+                        ? 'border-indigo-400 bg-indigo-50 font-bold text-indigo-900'
+                        : 'border-transparent bg-slate-50 font-medium text-slate-800 hover:border-slate-300 hover:bg-slate-100'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-1.5">
