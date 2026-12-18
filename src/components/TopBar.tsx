@@ -60,14 +60,14 @@ export function TopBar({ mode, onModeChange, onOpenPreview, onOpenCode }: TopBar
   };
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 shadow-xs">
+    <header className="flex h-15 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5 shadow-xs">
       {/* Brand + Project Name */}
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-cyan-500 text-white shadow-sm">
             <GitBranch className="h-4 w-4" />
           </div>
-          <span className="hidden text-sm font-extrabold tracking-tight text-slate-900 sm:inline">
+          <span className="hidden text-base font-extrabold tracking-tight text-slate-900 sm:inline">
             FlowWeb
           </span>
         </div>
@@ -112,37 +112,37 @@ export function TopBar({ mode, onModeChange, onOpenPreview, onOpenCode }: TopBar
         <button
           type="button"
           onClick={() => onModeChange('flow')}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+          className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13.5px] font-semibold transition ${
             mode === 'flow'
               ? 'bg-white text-indigo-700 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <GitBranch className="h-3.5 w-3.5" />
+          <GitBranch className="h-4 w-4" />
           <span>ผัง Flow</span>
         </button>
         <button
           type="button"
           onClick={() => onModeChange('builder')}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+          className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13.5px] font-semibold transition ${
             mode === 'builder'
               ? 'bg-white text-indigo-700 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <LayoutTemplate className="h-3.5 w-3.5" />
+          <LayoutTemplate className="h-4 w-4" />
           <span>แต่งหน้าเว็บ</span>
         </button>
         <button
           type="button"
           onClick={() => onModeChange('studio')}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+          className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-[13.5px] font-semibold transition ${
             mode === 'studio'
               ? 'bg-slate-900 text-white shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Paintbrush className="h-3.5 w-3.5" />
+          <Paintbrush className="h-4 w-4" />
           <span>สตูดิโออิสระ</span>
         </button>
       </nav>
@@ -207,18 +207,18 @@ export function TopBar({ mode, onModeChange, onOpenPreview, onOpenCode }: TopBar
         <button
           type="button"
           onClick={onOpenPreview}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-700 hover:bg-slate-50"
         >
-          <Eye className="h-3.5 w-3.5" />
+          <Eye className="h-4 w-4" />
           <span className="hidden sm:inline">Preview</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenCode}
-          className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+          className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-[13px] font-semibold text-white shadow-xs hover:bg-indigo-700"
         >
-          <Code2 className="h-3.5 w-3.5" />
+          <Code2 className="h-4 w-4" />
           <span>ดูโค้ด / Export</span>
         </button>
       </div>

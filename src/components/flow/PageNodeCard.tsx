@@ -43,7 +43,7 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
 
   return (
     <div
-      className={`group relative w-72 rounded-2xl border bg-white text-left transition ${
+      className={`group relative w-80 rounded-2xl border bg-white text-left transition ${
         isSelected
           ? 'border-indigo-500 shadow-lg shadow-indigo-500/15 ring-2 ring-indigo-500/20'
           : 'border-slate-200 shadow-md shadow-slate-900/5 hover:border-indigo-300'
@@ -68,9 +68,9 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
                 HOME
               </span>
             )}
-            <h3 className="truncate text-sm font-bold text-slate-900">{page.name}</h3>
+            <h3 className="truncate text-base font-bold text-slate-900">{page.name}</h3>
           </div>
-          <div className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-slate-500">
+          <div className="mt-0.5 flex items-center gap-1 font-mono text-xs text-slate-500">
             <FileCode2 className="h-3 w-3 shrink-0" />
             <span className="truncate">{filename}</span>
           </div>
@@ -106,24 +106,24 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
 
       {/* Section Wireframe Preview */}
       <div className="px-3.5 py-2.5">
-        <div className="mb-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+        <div className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
           โครงสร้างหน้า ({page.sections.length} Sections)
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {page.sections.length === 0 ? (
-            <span className="text-[11px] text-slate-400">ยังไม่มี Section</span>
+            <span className="text-xs text-slate-400">ยังไม่มี Section</span>
           ) : (
             page.sections.map((section) => (
               <span
                 key={section.id}
-                className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${SECTION_BADGE_COLORS[section.type]}`}
+                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${SECTION_BADGE_COLORS[section.type]}`}
               >
                 {SECTION_SHORT_LABELS[section.type]}
               </span>
             ))
           )}
           {page.canvas?.enabled && page.canvas.layers.length > 0 && (
-            <span className="rounded-md bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+            <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white">
               Studio ({page.canvas.layers.length})
             </span>
           )}
@@ -132,11 +132,11 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
 
       {/* Outgoing interactive link handles */}
       {anchors.length > 0 && (
-        <div className="border-t border-slate-100 px-3.5 py-2">
-          <div className="mb-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+        <div className="border-t border-slate-100 px-3.5 py-2.5">
+          <div className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
             จุดเชื่อมลิงก์ (ลากจุดขวาไปหน้าอื่น)
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             {anchors.map((anchor) => {
               const targetLabel = anchor.targetPageId ? targetNameMap[anchor.targetPageId] : undefined;
               const dotColor =
@@ -149,11 +149,11 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
               return (
                 <div
                   key={anchor.handleId}
-                  className="relative flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-[11px]"
+                  className="relative flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs"
                 >
                   <span className="truncate font-medium text-slate-700">{anchor.label}</span>
                   <span
-                    className={`shrink-0 truncate rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    className={`shrink-0 truncate rounded px-2 py-0.5 text-[11px] font-semibold ${
                       targetLabel
                         ? 'bg-indigo-50 text-indigo-700'
                         : 'bg-slate-200/70 text-slate-500'
@@ -182,7 +182,7 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
           e.stopPropagation();
           onEditPage(page.id);
         }}
-        className="nodrag flex w-full items-center justify-center gap-1.5 rounded-b-2xl border-t border-slate-100 bg-slate-50/50 py-2 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
+        className="nodrag flex w-full items-center justify-center gap-1.5 rounded-b-2xl border-t border-slate-100 bg-slate-50/50 py-2.5 text-[13px] font-semibold text-indigo-600 transition hover:bg-indigo-50"
       >
         <Pencil className="h-3 w-3" />
         เปิดแต่งหน้าเว็บ

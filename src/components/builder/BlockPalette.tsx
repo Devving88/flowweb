@@ -70,11 +70,11 @@ export function BlockPalette() {
   };
 
   return (
-    <aside className="studio-scroll flex h-full w-64 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white">
+    <aside className="studio-scroll flex h-full w-72 shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white">
       {/* Pages Quick Switcher */}
       <div className="border-b border-slate-200 p-3">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+          <h2 className="text-xs font-bold tracking-wider text-slate-500 uppercase">
             หน้าเว็บ ({project.pages.length})
           </h2>
           <button
@@ -153,7 +153,7 @@ export function BlockPalette() {
       {/* Layers (Drag & Drop Reorder) */}
       <div className="border-b border-slate-200 p-3">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+          <h2 className="text-xs font-bold tracking-wider text-slate-500 uppercase">
             ลำดับ Section (ลากสลับได้)
           </h2>
         </div>
@@ -294,7 +294,7 @@ export function BlockPalette() {
 
       {/* Add Block Palette */}
       <div className="p-3">
-        <h2 className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+        <h2 className="mb-2 text-xs font-bold tracking-wider text-slate-500 uppercase">
           เพิ่มบล็อก (Section)
         </h2>
         <div className="grid grid-cols-1 gap-1.5">
@@ -317,11 +317,11 @@ export function BlockPalette() {
                   <Icon className="h-3.5 w-3.5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
+                  <div className="flex items-center justify-between text-[13px] font-semibold text-slate-800">
                     <span>{block.label}</span>
-                    <Plus className="h-3 w-3 text-slate-400 group-hover:text-indigo-600" />
+                    <Plus className="h-3.5 w-3.5 text-slate-400 group-hover:text-indigo-600" />
                   </div>
-                  <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500">
+                  <p className="mt-0.5 line-clamp-1 text-[11.5px] text-slate-500">
                     {block.description}
                   </p>
                 </div>

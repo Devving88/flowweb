@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Circle,
   Copy,
   Eye,
@@ -54,10 +56,14 @@ const LAYER_ICONS: Record<CanvasLayerType, typeof Square> = {
 };
 
 const darkInput =
-  'w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-100 outline-none focus:border-indigo-500';
+  'w-full rounded-lg border border-slate-600 bg-[#15181e] px-3 py-2 text-[13.5px] text-slate-100 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30';
 
 function Label({ children }: { children: string }) {
-  return <label className="mb-1 block text-[10px] font-semibold text-slate-400">{children}</label>;
+  return (
+    <label className="mb-1.5 block text-[12.5px] font-semibold text-slate-200">
+      {children}
+    </label>
+  );
 }
 
 function RangeRow({
@@ -79,9 +85,9 @@ function RangeRow({
 }) {
   return (
     <div>
-      <div className="mb-0.5 flex justify-between text-[10px] text-slate-400">
-        <span>{label}</span>
-        <span className="font-mono text-slate-200">
+      <div className="mb-1 flex items-center justify-between text-[13px]">
+        <span className="font-medium text-slate-200">{label}</span>
+        <span className="rounded bg-slate-700/80 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-200">
           {value}
           {unit}
         </span>
@@ -93,8 +99,46 @@ function RangeRow({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-indigo-500"
+        className="h-2 w-full cursor-pointer accent-indigo-400"
       />
+    </div>
+  );
+}
+
+function PanelGroup({
+  title,
+  defaultOpen = true,
+  badge,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  badge?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-700/90 bg-[#252932]">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between bg-[#2b303b] px-3.5 py-2.5 text-left transition hover:bg-[#323846]"
+      >
+        <span className="flex items-center gap-2 text-[13.5px] font-bold text-white">
+          {open ? (
+            <ChevronDown className="h-4 w-4 text-indigo-300" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          )}
+          {title}
+        </span>
+        {badge && (
+          <span className="rounded-md bg-indigo-500/20 px-2 py-0.5 text-[11px] font-semibold text-indigo-200">
+            {badge}
+          </span>
+        )}
+      </button>
+      {open && <div className="space-y-3.5 p-3.5">{children}</div>}
     </div>
   );
 }
@@ -138,27 +182,31 @@ export function StudioRightPanel() {
     .reverse();
 
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900 text-slate-200">
+    <aside className="flex h-full w-96 shrink-0 flex-col border-l border-slate-700/80 bg-[#1e2128] text-slate-100">
       {/* Tabs */}
-      <div className="grid shrink-0 grid-cols-2 border-b border-slate-800 p-1.5">
+      <div className="grid shrink-0 grid-cols-2 gap-1.5 border-b border-slate-700/80 bg-[#181b21] p-2">
         <button
           type="button"
           onClick={() => setTab('props')}
-          className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
-            tab === 'props' ? 'bg-slate-800 text-white shadow-xs' : 'text-slate-400 hover:text-white'
+          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-[13.5px] font-bold transition ${
+            tab === 'props'
+              ? 'bg-indigo-600 text-white shadow'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
           }`}
         >
-          <Sliders className="h-3.5 w-3.5" />
+          <Sliders className="h-4 w-4" />
           คุณสมบัติ / ฟิลเตอร์
         </button>
         <button
           type="button"
           onClick={() => setTab('layers')}
-          className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
-            tab === 'layers' ? 'bg-slate-800 text-white shadow-xs' : 'text-slate-400 hover:text-white'
+          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-[13.5px] font-bold transition ${
+            tab === 'layers'
+              ? 'bg-indigo-600 text-white shadow'
+              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
           }`}
         >
-          <Layers className="h-3.5 w-3.5" />
+          <Layers className="h-4 w-4" />
           Layers ({artboard.layers.length})
         </button>
       </div>
@@ -166,10 +214,12 @@ export function StudioRightPanel() {
       {/* Tab Body */}
       <div className="studio-scroll flex-1 overflow-y-auto p-3.5">
         {tab === 'layers' && (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {layersTopFirst.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-700 px-3 py-8 text-center text-xs text-slate-500">
-                ยังไม่มี Layer เลือกเครื่องมือด้านซ้ายเพื่อเพิ่มได้เลย
+              <div className="rounded-xl border border-dashed border-slate-600 px-4 py-10 text-center text-sm text-slate-400">
+                ยังไม่มี Layer
+                <br />
+                เลือกเครื่องมือด้านซ้ายเพื่อเพิ่มได้เลย
               </div>
             ) : (
               layersTopFirst.map(({ layer, realIndex }) => {
@@ -193,16 +243,22 @@ export function StudioRightPanel() {
                       setDragLayerIndex(null);
                     }}
                     onClick={() => dispatch({ type: 'SELECT_LAYER', layerId: layer.id })}
-                    className={`flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-xs transition ${
+                    className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition ${
                       active
-                        ? 'border-indigo-500 bg-indigo-600/20 text-white'
-                        : 'border-slate-800 bg-slate-800/50 text-slate-300 hover:border-slate-700'
+                        ? 'border-indigo-400 bg-indigo-600/25 text-white shadow'
+                        : 'border-slate-700 bg-[#252932] text-slate-200 hover:border-slate-500'
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                        active ? 'bg-indigo-500 text-white' : 'bg-slate-700/80 text-indigo-300'
+                      }`}
+                    >
+                      <Icon className="h-4.5 w-4.5" />
+                    </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-semibold">{layer.name}</div>
-                      <div className="text-[9px] text-slate-500 uppercase">
+                      <div className="truncate text-sm font-bold">{layer.name}</div>
+                      <div className="text-xs text-slate-400">
                         {layer.type} • {layer.blendMode}
                       </div>
                     </div>
@@ -219,9 +275,13 @@ export function StudioRightPanel() {
                           patch: { visible: !layer.visible },
                         });
                       }}
-                      className="rounded p-1 text-slate-400 hover:bg-slate-700 hover:text-white"
+                      className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white"
                     >
-                      {layer.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-600" />}
+                      {layer.visible ? (
+                        <Eye className="h-4 w-4" />
+                      ) : (
+                        <EyeOff className="h-4 w-4 text-slate-500" />
+                      )}
                     </button>
                     <button
                       type="button"
@@ -235,9 +295,13 @@ export function StudioRightPanel() {
                           patch: { locked: !layer.locked },
                         });
                       }}
-                      className="rounded p-1 text-slate-400 hover:bg-slate-700 hover:text-white"
+                      className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-700 hover:text-white"
                     >
-                      {layer.locked ? <Lock className="h-3 w-3 text-amber-400" /> : <Unlock className="h-3 w-3" />}
+                      {layer.locked ? (
+                        <Lock className="h-4 w-4 text-amber-400" />
+                      ) : (
+                        <Unlock className="h-4 w-4" />
+                      )}
                     </button>
                   </div>
                 );
@@ -245,7 +309,7 @@ export function StudioRightPanel() {
             )}
 
             {selectedLayer && (
-              <div className="mt-3 flex items-center justify-between gap-1 border-t border-slate-800 pt-3">
+              <div className="mt-4 flex items-center gap-2 border-t border-slate-700 pt-3.5">
                 <button
                   type="button"
                   title="ย้ายขึ้นด้านหน้า"
@@ -260,9 +324,9 @@ export function StudioRightPanel() {
                       });
                     }
                   }}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-800 py-1.5 text-[10px] font-semibold hover:bg-slate-700"
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-700/80 py-2 text-[13px] font-semibold text-white hover:bg-slate-600"
                 >
-                  <ArrowUp className="h-3 w-3" /> ขึ้นหน้า
+                  <ArrowUp className="h-4 w-4" /> ขึ้นหน้า
                 </button>
                 <button
                   type="button"
@@ -278,9 +342,9 @@ export function StudioRightPanel() {
                       });
                     }
                   }}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-800 py-1.5 text-[10px] font-semibold hover:bg-slate-700"
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-700/80 py-2 text-[13px] font-semibold text-white hover:bg-slate-600"
                 >
-                  <ArrowDown className="h-3 w-3" /> ลงหลัง
+                  <ArrowDown className="h-4 w-4" /> ลงหลัง
                 </button>
                 <button
                   type="button"
@@ -292,9 +356,9 @@ export function StudioRightPanel() {
                       layerId: selectedLayer.id,
                     })
                   }
-                  className="rounded-lg bg-slate-800 p-1.5 hover:bg-slate-700"
+                  className="rounded-xl bg-slate-700/80 p-2 text-white hover:bg-slate-600"
                 >
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
@@ -306,9 +370,9 @@ export function StudioRightPanel() {
                       layerId: selectedLayer.id,
                     })
                   }
-                  className="rounded-lg bg-slate-800 p-1.5 text-rose-400 hover:bg-rose-500/20"
+                  className="rounded-xl bg-rose-500/20 p-2 text-rose-300 hover:bg-rose-500/35"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             )}
@@ -316,66 +380,77 @@ export function StudioRightPanel() {
         )}
 
         {tab === 'props' && !selectedLayer && (
-          <div className="space-y-4">
-            <h3 className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-              ตั้งค่ากระดาน Artboard
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label>ความกว้าง (px)</Label>
-                <input
-                  type="number"
-                  min={320}
-                  max={1920}
-                  value={artboard.width}
-                  onChange={(e) =>
-                    dispatch({
-                      type: 'UPDATE_CANVAS',
-                      pageId: selectedPage.id,
-                      patch: { width: Math.max(320, Number(e.target.value) || 1080) },
-                    })
-                  }
-                  className={darkInput}
-                />
-              </div>
-              <div>
-                <Label>ความสูง (px)</Label>
-                <input
-                  type="number"
-                  min={200}
-                  max={2400}
-                  value={artboard.height}
-                  onChange={(e) =>
-                    dispatch({
-                      type: 'UPDATE_CANVAS',
-                      pageId: selectedPage.id,
-                      patch: { height: Math.max(200, Number(e.target.value) || 600) },
-                    })
-                  }
-                  className={darkInput}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2 border-t border-slate-800 pt-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-300">สีพื้นหลัง</span>
-                <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
+          <div className="space-y-3">
+            <PanelGroup title="ตั้งค่ากระดาน Artboard">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>ความกว้าง (px)</Label>
                   <input
-                    type="checkbox"
-                    checked={artboard.useGradient}
+                    type="number"
+                    min={320}
+                    max={1920}
+                    value={artboard.width}
                     onChange={(e) =>
                       dispatch({
                         type: 'UPDATE_CANVAS',
                         pageId: selectedPage.id,
-                        patch: { useGradient: e.target.checked },
+                        patch: { width: Math.max(320, Number(e.target.value) || 1080) },
                       })
                     }
-                    className="accent-indigo-500"
+                    className={darkInput}
                   />
-                  Gradient
-                </label>
+                </div>
+                <div>
+                  <Label>ความสูง (px)</Label>
+                  <input
+                    type="number"
+                    min={200}
+                    max={2400}
+                    value={artboard.height}
+                    onChange={(e) =>
+                      dispatch({
+                        type: 'UPDATE_CANVAS',
+                        pageId: selectedPage.id,
+                        patch: { height: Math.max(200, Number(e.target.value) || 600) },
+                      })
+                    }
+                    className={darkInput}
+                  />
+                </div>
               </div>
+              <RangeRow
+                label="ขนาดตาราง Grid"
+                value={artboard.gridSize}
+                min={8}
+                max={64}
+                step={4}
+                unit="px"
+                onChange={(v) =>
+                  dispatch({
+                    type: 'UPDATE_CANVAS',
+                    pageId: selectedPage.id,
+                    patch: { gridSize: v },
+                  })
+                }
+              />
+            </PanelGroup>
+
+            <PanelGroup title="พื้นหลังกระดาน (Background)">
+              <label className="flex items-center justify-between text-[13px] font-medium text-slate-200">
+                <span>ใช้สีไล่เฉด (Gradient)</span>
+                <input
+                  type="checkbox"
+                  checked={artboard.useGradient}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_CANVAS',
+                      pageId: selectedPage.id,
+                      patch: { useGradient: e.target.checked },
+                    })
+                  }
+                  className="h-4 w-4 accent-indigo-400"
+                />
+              </label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -387,7 +462,7 @@ export function StudioRightPanel() {
                       patch: { background: e.target.value },
                     })
                   }
-                  className="h-8 w-8 cursor-pointer rounded border border-slate-700 bg-transparent p-0"
+                  className="h-10 w-10 cursor-pointer rounded-lg border border-slate-600 bg-transparent p-0"
                 />
                 <input
                   value={artboard.background}
@@ -414,7 +489,7 @@ export function StudioRightPanel() {
                           patch: { gradientEnd: e.target.value },
                         })
                       }
-                      className="h-8 w-8 cursor-pointer rounded border border-slate-700 bg-transparent p-0"
+                      className="h-10 w-10 cursor-pointer rounded-lg border border-slate-600 bg-transparent p-0"
                     />
                     <input
                       value={artboard.gradientEnd}
@@ -444,44 +519,26 @@ export function StudioRightPanel() {
                   />
                 </>
               )}
-            </div>
+            </PanelGroup>
 
-            <div className="border-t border-slate-800 pt-3">
-              <RangeRow
-                label="ขนาดตาราง Grid"
-                value={artboard.gridSize}
-                min={8}
-                max={64}
-                step={4}
-                unit="px"
-                onChange={(v) =>
-                  dispatch({
-                    type: 'UPDATE_CANVAS',
-                    pageId: selectedPage.id,
-                    patch: { gridSize: v },
-                  })
-                }
-              />
+            <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/35 p-4 text-[13px] leading-relaxed text-indigo-100">
+              คลิกเลือก Layer บนกระดาน หรือคลิกขวาที่กระดานเพื่อเพิ่มข้อความ รูปทรง GIF และสติกเกอร์ได้เลยครับ
             </div>
-
-            <p className="rounded-xl bg-slate-800/60 p-3 text-[11px] leading-relaxed text-slate-400">
-              คลิกเลือก Layer บนกระดาน เพื่อปรับตำแหน่ง หมุน Blend Mode เงา และฟิลเตอร์แบบ Photoshop
-            </p>
           </div>
         )}
 
         {tab === 'props' && selectedLayer && (
-          <div className="space-y-4">
-            {/* Layer Name + Quick actions */}
-            <div className="flex items-center gap-1.5">
+          <div className="space-y-3">
+            {/* Selected Layer Header */}
+            <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-[#252932] p-2.5">
               <input
                 value={selectedLayer.name}
                 onChange={(e) => updateLayer({ name: e.target.value })}
-                className={`${darkInput} font-semibold`}
+                className={`${darkInput} font-bold`}
               />
               <button
                 type="button"
-                title="ทำสำเนา"
+                title="ทำสำเนา Layer (Ctrl+D)"
                 onClick={() =>
                   dispatch({
                     type: 'DUPLICATE_LAYER',
@@ -489,13 +546,13 @@ export function StudioRightPanel() {
                     layerId: selectedLayer.id,
                   })
                 }
-                className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
+                className="rounded-lg bg-slate-700 p-2 text-slate-100 hover:bg-slate-600"
               >
-                <Copy className="h-3.5 w-3.5" />
+                <Copy className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                title="ลบ"
+                title="ลบ Layer (Delete)"
                 onClick={() =>
                   dispatch({
                     type: 'DELETE_LAYER',
@@ -503,24 +560,21 @@ export function StudioRightPanel() {
                     layerId: selectedLayer.id,
                   })
                 }
-                className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-rose-400 hover:bg-rose-500/20"
+                className="rounded-lg bg-rose-500/20 p-2 text-rose-300 hover:bg-rose-500/35"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Transform */}
-            <section className="space-y-2 border-t border-slate-800 pt-3">
-              <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                Transform & Blend
-              </h3>
-              <div className="grid grid-cols-4 gap-1.5">
+            {/* Transform & Blend */}
+            <PanelGroup title="ตำแหน่ง, ขนาด & Blend Mode" defaultOpen>
+              <div className="grid grid-cols-4 gap-2">
                 {(
                   [
                     ['x', 'X'],
                     ['y', 'Y'],
-                    ['width', 'W'],
-                    ['height', 'H'],
+                    ['width', 'กว้าง'],
+                    ['height', 'สูง'],
                   ] as const
                 ).map(([key, label]) => (
                   <div key={key}>
@@ -529,7 +583,7 @@ export function StudioRightPanel() {
                       type="number"
                       value={selectedLayer[key]}
                       onChange={(e) => updateLayer({ [key]: Number(e.target.value) || 0 })}
-                      className={`${darkInput} font-mono text-[11px]`}
+                      className={`${darkInput} px-2 py-1.5 text-center font-mono text-[13px]`}
                     />
                   </div>
                 ))}
@@ -551,7 +605,7 @@ export function StudioRightPanel() {
                 onChange={(v) => updateLayer({ opacity: v / 100 })}
               />
               <div>
-                <Label>Blend Mode (โหมดผสมสี)</Label>
+                <Label>โหมดผสมสี (Blend Mode)</Label>
                 <select
                   value={selectedLayer.blendMode}
                   onChange={(e) => updateLayer({ blendMode: e.target.value as BlendMode })}
@@ -564,39 +618,104 @@ export function StudioRightPanel() {
                   ))}
                 </select>
               </div>
-            </section>
+            </PanelGroup>
+
+            {/* Sticker Editor */}
+            {selectedLayer.type === 'sticker' && (
+              <PanelGroup title="สติกเกอร์ / Emoji" defaultOpen>
+                <input
+                  value={selectedLayer.text}
+                  onChange={(e) => updateLayer({ text: e.target.value })}
+                  className={`${darkInput} text-center text-4xl`}
+                />
+                <RangeRow
+                  label="ขนาดสติกเกอร์"
+                  value={selectedLayer.fontSize}
+                  min={20}
+                  max={220}
+                  unit="px"
+                  onChange={(v) => updateLayer({ fontSize: v })}
+                />
+              </PanelGroup>
+            )}
+
+            {/* Image / GIF / Video Source */}
+            {(selectedLayer.type === 'image' || selectedLayer.type === 'video') && (
+              <PanelGroup
+                title={selectedLayer.type === 'video' ? 'วิดีโอวนลูป (MP4/WebM)' : 'รูปภาพ / GIF'}
+                defaultOpen
+              >
+                <button
+                  type="button"
+                  onClick={() => imgInputRef.current?.click()}
+                  className="w-full rounded-xl bg-indigo-600 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-indigo-500"
+                >
+                  เปลี่ยนไฟล์ (GIF / PNG / JPG / MP4)
+                </button>
+                <input
+                  ref={imgInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/apng,video/mp4,video/webm"
+                  onChange={(e) => void handleImageFile(e)}
+                  className="hidden"
+                />
+                <div>
+                  <Label>หรือใส่ URL โดยตรง (เช่น Giphy .gif)</Label>
+                  <input
+                    placeholder="https://..."
+                    value={selectedLayer.imageSrc.startsWith('data:') ? '' : selectedLayer.imageSrc}
+                    onChange={(e) => updateLayer({ imageSrc: e.target.value })}
+                    className={darkInput}
+                  />
+                </div>
+                <div>
+                  <Label>การวางสื่อ (Object Fit)</Label>
+                  <select
+                    value={selectedLayer.imageFit}
+                    onChange={(e) =>
+                      updateLayer({ imageFit: e.target.value as 'cover' | 'contain' | 'fill' })
+                    }
+                    className={darkInput}
+                  >
+                    <option value="cover">Cover (เต็มกรอบ)</option>
+                    <option value="contain">Contain (เห็นครบทั้งภาพ)</option>
+                    <option value="fill">Fill (ยืดเต็มกรอบ)</option>
+                  </select>
+                </div>
+              </PanelGroup>
+            )}
 
             {/* Typography */}
             {(selectedLayer.type === 'text' || selectedLayer.type === 'button') && (
-              <section className="space-y-2 border-t border-slate-800 pt-3">
-                <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  ตัวอักษร (Typography)
-                </h3>
-                <textarea
-                  rows={2}
-                  value={selectedLayer.text}
-                  onChange={(e) => updateLayer({ text: e.target.value })}
-                  className={darkInput}
-                />
-                <div className="grid grid-cols-2 gap-1.5">
+              <PanelGroup title="ข้อความ & ฟอนต์" defaultOpen>
+                <div>
+                  <Label>ข้อความ</Label>
+                  <textarea
+                    rows={2}
+                    value={selectedLayer.text}
+                    onChange={(e) => updateLayer({ text: e.target.value })}
+                    className={darkInput}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <Label>สีตัวอักษร</Label>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1.5">
                       <input
                         type="color"
                         value={selectedLayer.color.startsWith('#') ? selectedLayer.color : '#0f172a'}
                         onChange={(e) => updateLayer({ color: e.target.value })}
-                        className="h-7 w-7 cursor-pointer rounded border border-slate-700 bg-transparent p-0"
+                        className="h-9 w-9 cursor-pointer rounded-lg border border-slate-600 bg-transparent p-0"
                       />
                       <input
                         value={selectedLayer.color}
                         onChange={(e) => updateLayer({ color: e.target.value })}
-                        className={`${darkInput} font-mono text-[11px]`}
+                        className={`${darkInput} font-mono text-xs`}
                       />
                     </div>
                   </div>
                   <div>
-                    <Label>จัดแนว</Label>
+                    <Label>การจัดแนว</Label>
                     <select
                       value={selectedLayer.textAlign}
                       onChange={(e) =>
@@ -657,84 +776,156 @@ export function StudioRightPanel() {
                   unit="px"
                   onChange={(v) => updateLayer({ letterSpacing: v })}
                 />
-              </section>
+              </PanelGroup>
             )}
 
-            {/* Sticker Editor */}
-            {selectedLayer.type === 'sticker' && (
-              <section className="space-y-2 border-t border-slate-800 pt-3">
-                <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  สติกเกอร์ / Emoji
-                </h3>
-                <input
-                  value={selectedLayer.text}
-                  onChange={(e) => updateLayer({ text: e.target.value })}
-                  className={`${darkInput} text-center text-2xl`}
-                />
-                <RangeRow
-                  label="ขนาดสติกเกอร์"
-                  value={selectedLayer.fontSize}
-                  min={20}
-                  max={220}
-                  unit="px"
-                  onChange={(v) => updateLayer({ fontSize: v })}
-                />
-              </section>
-            )}
-
-            {/* Image / GIF / Video Source */}
-            {(selectedLayer.type === 'image' || selectedLayer.type === 'video') && (
-              <section className="space-y-2 border-t border-slate-800 pt-3">
-                <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  {selectedLayer.type === 'video' ? 'วิดีโอวนลูป (MP4/WebM)' : 'รูปภาพ / GIF เคลื่อนไหว'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => imgInputRef.current?.click()}
-                  className="w-full rounded-lg border border-indigo-500/50 bg-indigo-600/20 py-1.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-600/35"
-                >
-                  เปลี่ยนไฟล์ (GIF / PNG / JPG / MP4)
-                </button>
-                <input
-                  ref={imgInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/apng,video/mp4,video/webm"
-                  onChange={(e) => void handleImageFile(e)}
-                  className="hidden"
-                />
-                <div>
-                  <Label>หรือใส่ URL โดยตรง (เช่น Giphy .gif)</Label>
+            {/* Fill & Stroke */}
+            {selectedLayer.type !== 'path' && (
+              <PanelGroup title="สีพื้น & เส้นขอบ" defaultOpen={selectedLayer.type !== 'text'}>
+                <label className="flex items-center justify-between text-[13px] font-medium text-slate-200">
+                  <span>ไล่เฉดสี (Gradient)</span>
                   <input
-                    placeholder="https://..."
-                    value={selectedLayer.imageSrc.startsWith('data:') ? '' : selectedLayer.imageSrc}
-                    onChange={(e) => updateLayer({ imageSrc: e.target.value })}
-                    className={darkInput}
+                    type="checkbox"
+                    checked={selectedLayer.useGradient}
+                    onChange={(e) => updateLayer({ useGradient: e.target.checked })}
+                    className="h-4 w-4 accent-indigo-400"
+                  />
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={selectedLayer.fill.startsWith('#') ? selectedLayer.fill : '#4f46e5'}
+                    onChange={(e) => updateLayer({ fill: e.target.value })}
+                    className="h-9 w-9 cursor-pointer rounded-lg border border-slate-600 bg-transparent p-0"
+                  />
+                  <input
+                    value={selectedLayer.fill}
+                    onChange={(e) => updateLayer({ fill: e.target.value })}
+                    className={`${darkInput} font-mono`}
                   />
                 </div>
-                <div>
-                  <Label>การวางสื่อ (Object Fit)</Label>
-                  <select
-                    value={selectedLayer.imageFit}
-                    onChange={(e) =>
-                      updateLayer({ imageFit: e.target.value as 'cover' | 'contain' | 'fill' })
-                    }
-                    className={darkInput}
-                  >
-                    <option value="cover">Cover (เต็มกรอบ)</option>
-                    <option value="contain">Contain (เห็นครบทั้งภาพ)</option>
-                    <option value="fill">Fill (ยืดเต็มกรอบ)</option>
-                  </select>
+                {selectedLayer.useGradient && (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={
+                          selectedLayer.gradientEnd.startsWith('#')
+                            ? selectedLayer.gradientEnd
+                            : '#06b6d4'
+                        }
+                        onChange={(e) => updateLayer({ gradientEnd: e.target.value })}
+                        className="h-9 w-9 cursor-pointer rounded-lg border border-slate-600 bg-transparent p-0"
+                      />
+                      <input
+                        value={selectedLayer.gradientEnd}
+                        onChange={(e) => updateLayer({ gradientEnd: e.target.value })}
+                        className={`${darkInput} font-mono`}
+                      />
+                    </div>
+                    <RangeRow
+                      label="องศา Gradient"
+                      value={selectedLayer.gradientAngle}
+                      min={0}
+                      max={360}
+                      unit="°"
+                      onChange={(v) => updateLayer({ gradientAngle: v })}
+                    />
+                  </>
+                )}
+                {selectedLayer.type !== 'circle' && (
+                  <RangeRow
+                    label="ความโค้งมุม (Radius)"
+                    value={selectedLayer.borderRadius}
+                    min={0}
+                    max={200}
+                    unit="px"
+                    onChange={(v) => updateLayer({ borderRadius: v })}
+                  />
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label>สีเส้นขอบ</Label>
+                    <input
+                      type="color"
+                      value={
+                        selectedLayer.strokeColor.startsWith('#')
+                          ? selectedLayer.strokeColor
+                          : '#0f172a'
+                      }
+                      onChange={(e) => updateLayer({ strokeColor: e.target.value })}
+                      className="h-9 w-full cursor-pointer rounded-lg border border-slate-600 bg-transparent p-0"
+                    />
+                  </div>
+                  <div>
+                    <Label>รูปแบบเส้น</Label>
+                    <select
+                      value={selectedLayer.strokeStyle}
+                      onChange={(e) =>
+                        updateLayer({
+                          strokeStyle: e.target.value as 'solid' | 'dashed' | 'dotted',
+                        })
+                      }
+                      className={darkInput}
+                    >
+                      <option value="solid">Solid (เส้นทึบ)</option>
+                      <option value="dashed">Dashed (เส้นประ)</option>
+                      <option value="dotted">Dotted (จุดไข่ปลา)</option>
+                    </select>
+                  </div>
                 </div>
-              </section>
+                <RangeRow
+                  label="ความหนาเส้นขอบ"
+                  value={selectedLayer.strokeWidth}
+                  min={0}
+                  max={24}
+                  unit="px"
+                  onChange={(v) => updateLayer({ strokeWidth: v })}
+                />
+              </PanelGroup>
+            )}
+
+            {/* Path stroke */}
+            {selectedLayer.type === 'path' && (
+              <PanelGroup title="เส้นพู่กัน" defaultOpen>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={selectedLayer.strokeColor}
+                    onChange={(e) => updateLayer({ strokeColor: e.target.value })}
+                    className="h-9 w-9 cursor-pointer rounded-lg border border-slate-600 bg-transparent p-0"
+                  />
+                  <input
+                    value={selectedLayer.strokeColor}
+                    onChange={(e) => updateLayer({ strokeColor: e.target.value })}
+                    className={`${darkInput} font-mono`}
+                  />
+                </div>
+                <RangeRow
+                  label="ความหนาเส้น"
+                  value={selectedLayer.strokeWidth}
+                  min={1}
+                  max={32}
+                  unit="px"
+                  onChange={(v) => updateLayer({ strokeWidth: v })}
+                />
+              </PanelGroup>
             )}
 
             {/* Mask & Motion Animation */}
-            <section className="space-y-2 border-t border-slate-800 pt-3">
-              <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                รูปทรงตัดขอบ (Mask) & Animation
-              </h3>
+            <PanelGroup
+              title="ตัดขอบ (Mask) & Animation"
+              defaultOpen={false}
+              badge={
+                selectedLayer.mask && selectedLayer.mask !== 'none'
+                  ? selectedLayer.mask
+                  : selectedLayer.animation && selectedLayer.animation !== 'none'
+                    ? selectedLayer.animation
+                    : undefined
+              }
+            >
               <div>
-                <Label>Mask รูปทรง (CSS clip-path)</Label>
+                <Label>รูปทรงตัดขอบ (CSS clip-path)</Label>
                 <select
                   value={selectedLayer.mask ?? 'none'}
                   onChange={(e) => updateLayer({ mask: e.target.value as LayerMask })}
@@ -761,159 +952,30 @@ export function StudioRightPanel() {
                   ))}
                 </select>
               </div>
-            </section>
-
-            {/* Fill & Stroke */}
-            {selectedLayer.type !== 'path' && (
-              <section className="space-y-2 border-t border-slate-800 pt-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                    สีพื้น (Fill) & เส้นขอบ
-                  </h3>
-                  <label className="flex items-center gap-1 text-[10px] text-slate-400">
-                    <input
-                      type="checkbox"
-                      checked={selectedLayer.useGradient}
-                      onChange={(e) => updateLayer({ useGradient: e.target.checked })}
-                      className="accent-indigo-500"
-                    />
-                    Gradient
-                  </label>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selectedLayer.fill.startsWith('#') ? selectedLayer.fill : '#4f46e5'}
-                    onChange={(e) => updateLayer({ fill: e.target.value })}
-                    className="h-7 w-7 cursor-pointer rounded border border-slate-700 bg-transparent p-0"
-                  />
-                  <input
-                    value={selectedLayer.fill}
-                    onChange={(e) => updateLayer({ fill: e.target.value })}
-                    className={`${darkInput} font-mono text-[11px]`}
-                  />
-                </div>
-                {selectedLayer.useGradient && (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={selectedLayer.gradientEnd.startsWith('#') ? selectedLayer.gradientEnd : '#06b6d4'}
-                        onChange={(e) => updateLayer({ gradientEnd: e.target.value })}
-                        className="h-7 w-7 cursor-pointer rounded border border-slate-700 bg-transparent p-0"
-                      />
-                      <input
-                        value={selectedLayer.gradientEnd}
-                        onChange={(e) => updateLayer({ gradientEnd: e.target.value })}
-                        className={`${darkInput} font-mono text-[11px]`}
-                      />
-                    </div>
-                    <RangeRow
-                      label="องศา Gradient"
-                      value={selectedLayer.gradientAngle}
-                      min={0}
-                      max={360}
-                      unit="°"
-                      onChange={(v) => updateLayer({ gradientAngle: v })}
-                    />
-                  </>
-                )}
-                {selectedLayer.type !== 'circle' && (
-                  <RangeRow
-                    label="ความโค้งมุม (Radius)"
-                    value={selectedLayer.borderRadius}
-                    min={0}
-                    max={200}
-                    unit="px"
-                    onChange={(v) => updateLayer({ borderRadius: v })}
-                  />
-                )}
-                <div className="grid grid-cols-2 gap-1.5">
-                  <div>
-                    <Label>สีเส้นขอบ</Label>
-                    <input
-                      type="color"
-                      value={selectedLayer.strokeColor.startsWith('#') ? selectedLayer.strokeColor : '#0f172a'}
-                      onChange={(e) => updateLayer({ strokeColor: e.target.value })}
-                      className="h-7 w-full cursor-pointer rounded border border-slate-700 bg-transparent p-0"
-                    />
-                  </div>
-                  <div>
-                    <Label>รูปแบบเส้น</Label>
-                    <select
-                      value={selectedLayer.strokeStyle}
-                      onChange={(e) =>
-                        updateLayer({
-                          strokeStyle: e.target.value as 'solid' | 'dashed' | 'dotted',
-                        })
-                      }
-                      className={darkInput}
-                    >
-                      <option value="solid">Solid</option>
-                      <option value="dashed">Dashed</option>
-                      <option value="dotted">Dotted</option>
-                    </select>
-                  </div>
-                </div>
-                <RangeRow
-                  label="ความหนาเส้นขอบ"
-                  value={selectedLayer.strokeWidth}
-                  min={0}
-                  max={24}
-                  unit="px"
-                  onChange={(v) => updateLayer({ strokeWidth: v })}
-                />
-              </section>
-            )}
-
-            {/* Path stroke */}
-            {selectedLayer.type === 'path' && (
-              <section className="space-y-2 border-t border-slate-800 pt-3">
-                <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  เส้นพู่กัน
-                </h3>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={selectedLayer.strokeColor}
-                    onChange={(e) => updateLayer({ strokeColor: e.target.value })}
-                    className="h-7 w-7 cursor-pointer rounded border border-slate-700 bg-transparent p-0"
-                  />
-                  <input
-                    value={selectedLayer.strokeColor}
-                    onChange={(e) => updateLayer({ strokeColor: e.target.value })}
-                    className={`${darkInput} font-mono text-[11px]`}
-                  />
-                </div>
-                <RangeRow
-                  label="ความหนาเส้น"
-                  value={selectedLayer.strokeWidth}
-                  min={1}
-                  max={32}
-                  unit="px"
-                  onChange={(v) => updateLayer({ strokeWidth: v })}
-                />
-              </section>
-            )}
+            </PanelGroup>
 
             {/* Drop Shadow */}
             {selectedLayer.type !== 'path' && (
-              <section className="space-y-2 border-t border-slate-800 pt-3">
-                <label className="flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  <span>เงา (Drop Shadow)</span>
+              <PanelGroup
+                title="เงา (Drop Shadow)"
+                defaultOpen={selectedLayer.shadow.enabled}
+                badge={selectedLayer.shadow.enabled ? 'เปิด' : undefined}
+              >
+                <label className="flex items-center justify-between text-[13px] font-medium text-slate-200">
+                  <span>เปิดใช้งานเงา</span>
                   <input
                     type="checkbox"
                     checked={selectedLayer.shadow.enabled}
                     onChange={(e) =>
                       updateLayer({ shadow: { ...selectedLayer.shadow, enabled: e.target.checked } })
                     }
-                    className="accent-indigo-500"
+                    className="h-4 w-4 accent-indigo-400"
                   />
                 </label>
                 {selectedLayer.shadow.enabled && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-3">
                     <RangeRow
-                      label="X"
+                      label="ระยะแนวนอน (X)"
                       value={selectedLayer.shadow.x}
                       min={-50}
                       max={50}
@@ -921,7 +983,7 @@ export function StudioRightPanel() {
                       onChange={(v) => updateLayer({ shadow: { ...selectedLayer.shadow, x: v } })}
                     />
                     <RangeRow
-                      label="Y"
+                      label="ระยะแนวตั้ง (Y)"
                       value={selectedLayer.shadow.y}
                       min={-50}
                       max={50}
@@ -929,7 +991,7 @@ export function StudioRightPanel() {
                       onChange={(v) => updateLayer({ shadow: { ...selectedLayer.shadow, y: v } })}
                     />
                     <RangeRow
-                      label="Blur"
+                      label="ความฟุ้ง (Blur)"
                       value={selectedLayer.shadow.blur}
                       min={0}
                       max={80}
@@ -943,41 +1005,36 @@ export function StudioRightPanel() {
                         onChange={(e) =>
                           updateLayer({ shadow: { ...selectedLayer.shadow, color: e.target.value } })
                         }
-                        className={`${darkInput} font-mono text-[11px]`}
+                        className={`${darkInput} font-mono text-xs`}
                       />
                     </div>
                   </div>
                 )}
-              </section>
+              </PanelGroup>
             )}
 
             {/* Photoshop Filters */}
-            <section className="space-y-2 border-t border-slate-800 pt-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  ฟิลเตอร์ภาพ (Filters)
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => updateLayer({ filters: { ...DEFAULT_FILTERS } })}
-                  className="flex items-center gap-1 text-[10px] text-indigo-400 hover:text-indigo-300"
-                >
-                  <RotateCcw className="h-3 w-3" /> รีเซ็ต
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1">
+            <PanelGroup title="ฟิลเตอร์ภาพ (Filters)" defaultOpen={false}>
+              <div className="flex flex-wrap gap-1.5">
                 {FILTER_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => updateLayer({ filters: { ...preset.filters } })}
-                    className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-300 hover:border-indigo-500 hover:text-white"
+                    className="rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-100 hover:border-indigo-400 hover:bg-indigo-600"
                   >
                     {preset.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => updateLayer({ filters: { ...DEFAULT_FILTERS } })}
+                  className="flex items-center gap-1 rounded-lg bg-slate-700 px-2.5 py-1.5 text-xs font-semibold text-indigo-200 hover:bg-slate-600"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> รีเซ็ต
+                </button>
               </div>
-              <div className="space-y-1.5 pt-1">
+              <div className="space-y-3 pt-1">
                 <RangeRow
                   label="Blur (เบลอ)"
                   value={selectedLayer.filters.blur}
@@ -1046,14 +1103,11 @@ export function StudioRightPanel() {
                   onChange={(v) => updateLayer({ filters: { ...selectedLayer.filters, sepia: v } })}
                 />
               </div>
-            </section>
+            </PanelGroup>
 
             {/* Flowchart Page Link */}
             {selectedLayer.type !== 'path' && (
-              <section className="space-y-2 border-t border-slate-800 pt-3">
-                <h3 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  ลิงก์ข้ามหน้า (ซิงค์กับ Flow)
-                </h3>
+              <PanelGroup title="ลิงก์ข้ามหน้า (เชื่อม Flow)" defaultOpen={Boolean(selectedLayer.targetPageId)}>
                 <select
                   value={selectedLayer.targetPageId ?? ''}
                   onChange={(e) =>
@@ -1079,7 +1133,7 @@ export function StudioRightPanel() {
                     className={darkInput}
                   />
                 )}
-              </section>
+              </PanelGroup>
             )}
           </div>
         )}

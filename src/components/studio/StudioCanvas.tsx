@@ -654,12 +654,12 @@ export function StudioCanvas({
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-slate-950 text-slate-200">
       {/* Studio Top Mini-Bar */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/95 px-3 text-xs">
-        <div className="flex items-center gap-2">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-slate-700/80 bg-[#1e2128] px-4 text-[13px]">
+        <div className="flex items-center gap-2.5">
           <select
             value={selectedPage.id}
             onChange={(e) => dispatch({ type: 'SELECT_PAGE', pageId: e.target.value })}
-            className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-white outline-none focus:border-indigo-500"
+            className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 text-[13.5px] font-bold text-white outline-none focus:border-indigo-400"
           >
             {project.pages.map((p) => (
               <option key={p.id} value={p.id}>
@@ -667,7 +667,7 @@ export function StudioCanvas({
               </option>
             ))}
           </select>
-          <span className="hidden font-mono text-[10px] text-slate-400 sm:inline">
+          <span className="hidden font-mono text-xs text-slate-300 sm:inline">
             {artboard.width} × {artboard.height}px
           </span>
           <button
@@ -680,13 +680,13 @@ export function StudioCanvas({
                 patch: { enabled: !artboard.enabled },
               })
             }
-            className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
               artboard.enabled
                 ? 'bg-emerald-500/20 text-emerald-300'
                 : 'bg-slate-800 text-slate-400'
             }`}
           >
-            {artboard.enabled ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+            {artboard.enabled ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             {artboard.enabled ? 'Export เปิดอยู่' : 'ซ่อนจากเว็บ'}
           </button>
         </div>
@@ -1107,15 +1107,15 @@ export function StudioCanvas({
       </div>
 
       {/* Bottom status bar */}
-      <div className="flex h-7 shrink-0 items-center justify-between border-t border-slate-800 bg-slate-900 px-3 text-[10px] text-slate-400">
+      <div className="flex h-8 shrink-0 items-center justify-between border-t border-slate-700/80 bg-[#1e2128] px-4 text-xs text-slate-300">
         <span>
           {activeTool === 'brush'
-            ? 'โหมดพู่กัน: ลากวาดบนกระดานได้เลย กด V เพื่อกลับโหมดเลือก'
+            ? 'โหมดพู่กัน: ลากวาดบนกระดานได้เลย • กด V เพื่อกลับโหมดเลือก'
             : activeTool === 'select'
-              ? 'คลิกขวาเปิดเมนู • ลากย้าย / ขยาย 8 มุม / หมุนด้านบน • ดับเบิลคลิกข้อความเพื่อแก้ • กด Delete ลบ'
+              ? 'คลิกขวาเปิดเมนู • ลากย้าย / ขยาย 8 มุม / หมุนด้านบน • ดับเบิลคลิกข้อความเพื่อแก้ • Delete ลบ'
               : `คลิกบนกระดานเพื่อวาง "${activeTool}"`}
         </span>
-        <span className="font-mono">{artboard.layers.length} layers</span>
+        <span className="font-mono font-semibold text-indigo-300">{artboard.layers.length} layers</span>
       </div>
 
       {contextMenu && (
@@ -1123,6 +1123,7 @@ export function StudioCanvas({
           x={contextMenu.x}
           y={contextMenu.y}
           items={contextMenu.items}
+          variant="dark"
           onClose={() => setContextMenu(null)}
         />
       )}
