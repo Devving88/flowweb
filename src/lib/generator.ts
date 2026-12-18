@@ -24,6 +24,7 @@ import {
   buildLayerPercentBox,
   buildShadowCss,
   buildSvgPathD,
+  buildTransformCss,
   getAnimationClass,
 } from './canvasCss';
 import {
@@ -1046,7 +1047,7 @@ function renderCanvasLayer(
     `width:${box.width}`,
     `height:${box.height}`,
     `opacity:${Math.min(1, Math.max(0, layer.opacity)).toFixed(2)}`,
-    `transform:rotate(${layer.rotation}deg)`,
+    `transform:${buildTransformCss(layer)}`,
     `mix-blend-mode:${layer.blendMode}`,
     `filter:${filter}`,
     `border-radius:${radius}`,
@@ -1298,16 +1299,85 @@ ${generateStylesCss(theme)}
 `;
 }
 
+export function generateMermaidSitemap(project: ProjectSchema): string {
+  const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_]/g, '_') || 'node';
+  const safeLabel = (text: string) =>
+    text.replace(/["[\]|`\r\n]/g, ' ').replace(/\s+/g, ' ').trim() || 'Page';
+  const lines: string[] = ['flowchart LR'];
+
+  for (const page of project.pages) {
+    const filename = getPageFilename(page);
+    const homeTag = page.isHome ? ' (HOME)' : '';
+    lines.push(`  ${safeId(page.id)}["${safeLabel(page.name)}${homeTag}\\n${filename}"]`);
+  }
+
+  const seenEdges = new Set<string>();
+  for (const page of project.pages) {
+    const fromId = safeId(page.id);
+    for (const sec of page.sections) {
+      if (sec.type === 'form' && sec.submitTargetPageId) {
+        const target = project.pages.find((p) => p.id === sec.submitTargetPageId);
+        if (target) {
+          const edge = `  ${fromId} -.->|"ส่งฟอร์ม"| ${safeId(target.id)}`;
+          if (!seenEdges.has(edge)) {
+            seenEdges.add(edge);
+            lines.push(edge);
+          }
+        }
+      }
+      const addLinks = (links: Array<LinkRef | undefined>, prefix: string) => {
+        for (const lnk of links) {
+          if (!lnk?.targetPageId || lnk.targetPageId === page.id) continue;
+          const target = project.pages.find((p) => p.id === lnk.targetPageId);
+          if (!target) continue;
+          const edge = `  ${fromId} -->|"${safeLabel(prefix + (lnk.label || 'ไป'))}"| ${safeId(target.id)}`;
+          if (!seenEdges.has(edge)) {
+            seenEdges.add(edge);
+            lines.push(edge);
+          }
+        }
+      };
+      if (sec.type === 'navbar') addLinks([...sec.links, sec.cta], '');
+      else if (sec.type === 'hero') addLinks([sec.primaryCta, sec.secondaryCta], '');
+      else if (sec.type === 'content') addLinks([sec.cta], '');
+      else if (sec.type === 'cta') addLinks([sec.cta], '');
+      else if (sec.type === 'pricing') addLinks(sec.tiers.map((t) => t.cta), '');
+      else if (sec.type === 'footer') addLinks(sec.links, '');
+    }
+    if (page.canvas?.enabled) {
+      for (const layer of page.canvas.layers) {
+        if (!layer.visible || !layer.targetPageId || layer.targetPageId === page.id) continue;
+        const target = project.pages.find((p) => p.id === layer.targetPageId);
+        if (!target) continue;
+        const edge = `  ${fromId} -->|"${safeLabel(layer.text || layer.name)}"| ${safeId(target.id)}`;
+        if (!seenEdges.has(edge)) {
+          seenEdges.add(edge);
+          lines.push(edge);
+        }
+      }
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
 export function generateProjectFiles(
   project: ProjectSchema,
   format: ExportFormat = 'css',
 ): GeneratedFile[] {
+  const mermaidFile: GeneratedFile = {
+    filename: 'sitemap.mmd',
+    content: generateMermaidSitemap(project),
+    language: 'mermaid',
+  };
+
   if (format === 'tailwind') {
-    return project.pages.map((page) => ({
+    const htmlFiles: GeneratedFile[] = project.pages.map((page) => ({
       filename: getPageFilename(page),
       content: generateTailwindPageHtml(page, project),
       language: 'html',
     }));
+    return [...htmlFiles, mermaidFile];
   }
 
   const cssFile: GeneratedFile = {
@@ -1322,5 +1392,5 @@ export function generateProjectFiles(
     language: 'html',
   }));
 
-  return [...htmlFiles, cssFile];
+  return [...htmlFiles, cssFile, mermaidFile];
 }

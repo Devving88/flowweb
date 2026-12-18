@@ -196,6 +196,8 @@ export interface CanvasLayer {
   width: number;
   height: number;
   rotation: number; // degrees
+  flipX?: boolean;
+  flipY?: boolean;
   opacity: number; // 0 - 1
   blendMode: BlendMode;
   // Fill / Gradient
@@ -265,6 +267,7 @@ export interface FlowStickyNote {
   text: string;
   color: StickyNoteColor;
   position: PagePosition;
+  votes?: number;
 }
 
 export interface ProjectSchema {
@@ -279,7 +282,7 @@ export interface ProjectSchema {
 export interface GeneratedFile {
   filename: string;
   content: string;
-  language: 'html' | 'css';
+  language: 'html' | 'css' | 'mermaid';
 }
 
 export interface LinkAnchor {

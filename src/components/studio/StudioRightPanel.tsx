@@ -2,20 +2,26 @@ import { useRef, useState, type ReactNode } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   ChevronDown,
   ChevronRight,
   Circle,
+  Code2,
   Copy,
   Eye,
   EyeOff,
   Film,
+  FlipHorizontal2,
+  FlipVertical2,
   Image as ImageIcon,
   Layers,
   Lock,
   Minus,
   Paintbrush,
+  Pipette,
   RectangleHorizontal,
   RotateCcw,
+  RotateCw,
   Sliders,
   Sparkles,
   Square,
@@ -23,6 +29,13 @@ import {
   Type,
   Unlock,
 } from 'lucide-react';
+import {
+  buildBackgroundCss,
+  buildClipPathCss,
+  buildFilterCss,
+  buildShadowCss,
+  buildTransformCss,
+} from '../../lib/canvasCss';
 import {
   ANIMATION_OPTIONS,
   BLEND_MODES,
@@ -147,7 +160,53 @@ export function StudioRightPanel() {
   const { project, selectedPage, selectedLayer, dispatch } = useProjectStore();
   const [tab, setTab] = useState<RightTab>('props');
   const [dragLayerIndex, setDragLayerIndex] = useState<number | null>(null);
+  const [copiedCss, setCopiedCss] = useState(false);
   const imgInputRef = useRef<HTMLInputElement>(null);
+
+  const pickColorWithEyedropper = async (onPicked: (hex: string) => void) => {
+    const EyeDropperCtor = (window as unknown as {
+      EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> };
+    }).EyeDropper;
+    if (!EyeDropperCtor) {
+      window.alert('เบราว์เซอร์นี้ไม่รองรับเครื่องมือดูดสีจากหน้าจอ (รองรับ Chrome / Edge)');
+      return;
+    }
+    try {
+      const result = await new EyeDropperCtor().open();
+      if (result?.sRGBHex) onPicked(result.sRGBHex);
+    } catch {
+      // User cancelled eyedropper
+    }
+  };
+
+  const buildSelectedCss = (layer: CanvasLayer) => {
+    const lines = [
+      `width: ${layer.width}px;`,
+      `height: ${layer.height}px;`,
+      `left: ${layer.x}px;`,
+      `top: ${layer.y}px;`,
+      `opacity: ${layer.opacity.toFixed(2)};`,
+      `mix-blend-mode: ${layer.blendMode};`,
+    ];
+    const transform = buildTransformCss(layer);
+    if (transform !== 'none') lines.push(`transform: ${transform};`);
+    if (layer.type !== 'path') {
+      lines.push(
+        `background: ${buildBackgroundCss(layer.fill, layer.useGradient, layer.gradientEnd, layer.gradientAngle)};`,
+      );
+      if (layer.borderRadius > 0) lines.push(`border-radius: ${layer.borderRadius}px;`);
+      if (layer.strokeWidth > 0) {
+        lines.push(`border: ${layer.strokeWidth}px ${layer.strokeStyle} ${layer.strokeColor};`);
+      }
+      const shadow = buildShadowCss(layer.shadow);
+      if (shadow !== 'none') lines.push(`box-shadow: ${shadow};`);
+    }
+    const filter = buildFilterCss(layer.filters);
+    if (filter !== 'none') lines.push(`filter: ${filter};`);
+    const clipPath = buildClipPathCss(layer.mask);
+    if (clipPath !== 'none') lines.push(`clip-path: ${clipPath};`);
+    return lines.join('\n');
+  };
 
   if (!selectedPage || !selectedPage.canvas) return null;
   const artboard = selectedPage.canvas;
@@ -603,6 +662,57 @@ export function StudioRightPanel() {
                 unit="°"
                 onChange={(v) => updateLayer({ rotation: v })}
               />
+              {/* Photoshop Flip H / Flip V / Rotate ±90° */}
+              <div className="grid grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  title="พลิกแนวนอน (Flip H)"
+                  onClick={() => updateLayer({ flipX: !selectedLayer.flipX })}
+                  className={`flex items-center justify-center rounded-lg border py-2 text-xs font-bold transition ${
+                    selectedLayer.flipX
+                      ? 'border-indigo-400 bg-indigo-600 text-white'
+                      : 'border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  }`}
+                >
+                  <FlipHorizontal2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  title="พลิกแนวตั้ง (Flip V)"
+                  onClick={() => updateLayer({ flipY: !selectedLayer.flipY })}
+                  className={`flex items-center justify-center rounded-lg border py-2 text-xs font-bold transition ${
+                    selectedLayer.flipY
+                      ? 'border-indigo-400 bg-indigo-600 text-white'
+                      : 'border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  }`}
+                >
+                  <FlipVertical2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  title="หมุนซ้าย 90°"
+                  onClick={() =>
+                    updateLayer({
+                      rotation: ((((selectedLayer.rotation - 90 + 180) % 360) + 360) % 360) - 180,
+                    })
+                  }
+                  className="flex items-center justify-center gap-0.5 rounded-lg border border-slate-600 bg-slate-800 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />90°
+                </button>
+                <button
+                  type="button"
+                  title="หมุนขวา 90°"
+                  onClick={() =>
+                    updateLayer({
+                      rotation: ((((selectedLayer.rotation + 90 + 180) % 360) + 360) % 360) - 180,
+                    })
+                  }
+                  className="flex items-center justify-center gap-0.5 rounded-lg border border-slate-600 bg-slate-800 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />90°
+                </button>
+              </div>
               <RangeRow
                 label="ความทึบแสง (Opacity)"
                 value={Math.round(selectedLayer.opacity * 100)}
@@ -814,6 +924,16 @@ export function StudioRightPanel() {
                     onChange={(e) => updateLayer({ fill: e.target.value })}
                     className={`${darkInput} font-mono`}
                   />
+                  <button
+                    type="button"
+                    title="ดูดสีจากหน้าจอ (Eyedropper)"
+                    onClick={() =>
+                      void pickColorWithEyedropper((hex) => updateLayer({ fill: hex }))
+                    }
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-600 bg-slate-800 text-slate-200 hover:border-indigo-400 hover:bg-indigo-600 hover:text-white"
+                  >
+                    <Pipette className="h-4 w-4" />
+                  </button>
                 </div>
                 {/* Canva/Figma-style Theme Color Swatches */}
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1176,6 +1296,36 @@ export function StudioRightPanel() {
                 )}
               </PanelGroup>
             )}
+
+            {/* Figma Dev Mode: Live CSS Inspector */}
+            <PanelGroup title="Inspect CSS (Dev Mode)" defaultOpen={false}>
+              <pre className="studio-scroll max-h-48 overflow-auto rounded-lg border border-slate-700 bg-[#12151a] p-3 font-mono text-xs leading-relaxed text-cyan-200">
+                <code>{buildSelectedCss(selectedLayer)}</code>
+              </pre>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(buildSelectedCss(selectedLayer));
+                    setCopiedCss(true);
+                    setTimeout(() => setCopiedCss(false), 1600);
+                  } catch {
+                    window.alert('คัดลอกไม่ได้ กรุณาคัดลอกข้อความจากกล่องด้านบน');
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-cyan-600 py-2 text-xs font-bold text-white transition hover:bg-cyan-500"
+              >
+                {copiedCss ? (
+                  <>
+                    <Check className="h-4 w-4" /> คัดลอก CSS แล้ว!
+                  </>
+                ) : (
+                  <>
+                    <Code2 className="h-4 w-4" /> คัดลอก CSS ของ Layer นี้
+                  </>
+                )}
+              </button>
+            </PanelGroup>
           </div>
         )}
       </div>

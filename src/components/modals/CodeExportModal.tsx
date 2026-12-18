@@ -134,7 +134,11 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      file.language === 'css' ? 'bg-cyan-400' : 'bg-amber-400'
+                      file.language === 'css'
+                        ? 'bg-cyan-400'
+                        : file.language === 'mermaid'
+                          ? 'bg-fuchsia-400'
+                          : 'bg-amber-400'
                     }`}
                   />
                   {file.filename}
@@ -170,7 +174,9 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
                     activeFile.content,
                     activeFile.language === 'css'
                       ? 'text/css;charset=utf-8'
-                      : 'text/html;charset=utf-8',
+                      : activeFile.language === 'mermaid'
+                        ? 'text/plain;charset=utf-8'
+                        : 'text/html;charset=utf-8',
                   )
                 }
                 className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"

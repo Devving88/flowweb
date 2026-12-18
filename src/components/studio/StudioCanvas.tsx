@@ -44,6 +44,7 @@ import {
   buildFilterCss,
   buildShadowCss,
   buildSvgPathD,
+  buildTransformCss,
   getAnimationClass,
 } from '../../lib/canvasCss';
 import { useProjectStore } from '../../store/useProjectStore';
@@ -244,7 +245,7 @@ export function StudioCanvas({
             วาง Layer ซ้อนทับ หมุนเอียง ปรับสี Gradient, Drop Shadow, Blend Mode, ฟิลเตอร์ภาพแบบ
             Photoshop และวาดเส้นพู่กันได้อิสระ — ทุกอย่างจะถูก Export เป็นโค้ด HTML + CSS ให้อัตโนมัติ!
           </p>
-          <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
             <button
               type="button"
               onClick={() =>
@@ -252,8 +253,8 @@ export function StudioCanvas({
               }
               className="rounded-xl border border-indigo-500/50 bg-indigo-600/20 p-3 text-left transition hover:bg-indigo-600/35"
             >
-              <div className="text-xs font-bold text-white">Hero โปสเตอร์</div>
-              <div className="mt-0.5 text-[10px] text-indigo-200">การ์ดกระจก + Blend</div>
+              <div className="text-sm font-bold text-white">Hero โปสเตอร์</div>
+              <div className="mt-0.5 text-xs text-indigo-200">การ์ดกระจก + Blend</div>
             </button>
             <button
               type="button"
@@ -262,8 +263,28 @@ export function StudioCanvas({
               }
               className="rounded-xl border border-cyan-500/40 bg-cyan-600/15 p-3 text-left transition hover:bg-cyan-600/30"
             >
-              <div className="text-xs font-bold text-white">แบนเนอร์มืด</div>
-              <div className="mt-0.5 text-[10px] text-cyan-200">แสงฟุ้ง Blur + Screen</div>
+              <div className="text-sm font-bold text-white">แบนเนอร์มืด</div>
+              <div className="mt-0.5 text-xs text-cyan-200">แสงฟุ้ง Blur + Screen</div>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: 'INIT_CANVAS', pageId: selectedPage.id, template: 'bio' })
+              }
+              className="rounded-xl border border-pink-500/40 bg-pink-600/15 p-3 text-left transition hover:bg-pink-600/30"
+            >
+              <div className="text-sm font-bold text-white">Link-in-Bio</div>
+              <div className="mt-0.5 text-xs text-pink-200">โปรไฟล์รวมลิงก์</div>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: 'INIT_CANVAS', pageId: selectedPage.id, template: 'product' })
+              }
+              className="rounded-xl border border-amber-500/40 bg-amber-600/15 p-3 text-left transition hover:bg-amber-600/30"
+            >
+              <div className="text-sm font-bold text-white">การ์ดสินค้า</div>
+              <div className="mt-0.5 text-xs text-amber-200">รูป + ราคา + ปุ่มซื้อ</div>
             </button>
             <button
               type="button"
@@ -272,8 +293,8 @@ export function StudioCanvas({
               }
               className="rounded-xl border border-slate-700 bg-slate-800 p-3 text-left transition hover:bg-slate-700"
             >
-              <div className="text-xs font-bold text-white">Artboard เปล่า</div>
-              <div className="mt-0.5 text-[10px] text-slate-400">เริ่มสร้างเองทั้งหมด</div>
+              <div className="text-sm font-bold text-white">Artboard เปล่า</div>
+              <div className="mt-0.5 text-xs text-slate-300">เริ่มสร้างเองทั้งหมด</div>
             </button>
           </div>
         </div>
@@ -995,7 +1016,7 @@ export function StudioCanvas({
                     top: layer.y,
                     width: layer.width,
                     height: layer.height,
-                    transform: `rotate(${layer.rotation}deg)`,
+                    transform: buildTransformCss(layer),
                     opacity: layer.opacity,
                     mixBlendMode: layer.blendMode,
                     cursor: layer.locked ? 'not-allowed' : activeTool === 'brush' ? 'crosshair' : 'move',

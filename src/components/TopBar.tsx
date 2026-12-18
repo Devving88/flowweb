@@ -4,6 +4,7 @@ import {
   Download,
   Eye,
   GitBranch,
+  Keyboard,
   LayoutTemplate,
   Paintbrush,
   Redo2,
@@ -21,6 +22,7 @@ interface TopBarProps {
   mode: WorkspaceMode;
   onModeChange: (mode: WorkspaceMode) => void;
   onOpenPalette: () => void;
+  onOpenShortcuts: () => void;
   onOpenPreview: () => void;
   onOpenCode: () => void;
 }
@@ -29,6 +31,7 @@ export function TopBar({
   mode,
   onModeChange,
   onOpenPalette,
+  onOpenShortcuts,
   onOpenPreview,
   onOpenCode,
 }: TopBarProps) {
@@ -192,6 +195,14 @@ export function TopBar({
             className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
           >
             <Upload className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenShortcuts}
+            title="รวมคีย์ลัดทั้งหมด (?)"
+            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+          >
+            <Keyboard className="h-4 w-4" />
           </button>
           <button
             type="button"

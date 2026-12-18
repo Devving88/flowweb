@@ -4,6 +4,7 @@ import { FlowCanvas } from './components/flow/FlowCanvas';
 import { CodeExportModal } from './components/modals/CodeExportModal';
 import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
 import { PreviewModal } from './components/modals/PreviewModal';
+import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { DesignStudioView } from './components/studio/DesignStudioView';
 import { TopBar, type WorkspaceMode } from './components/TopBar';
 import { ProjectProvider, useProjectStore } from './store/useProjectStore';
@@ -14,11 +15,23 @@ function FlowWebShell() {
   const [showPreview, setShowPreview] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
 
   // Global Undo / Redo + Command Palette (Ctrl+K) across Flow, Builder, and Design Studio
   // Uses e.code so shortcuts still work when Windows keyboard is set to Thai
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isEditing =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
+
+      if (!isEditing && e.key === '?' && !(e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+        return;
+      }
+
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
 
@@ -28,9 +41,7 @@ function FlowWebShell() {
         return;
       }
 
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      if (isEditing) {
         return;
       }
 
@@ -68,6 +79,7 @@ function FlowWebShell() {
         mode={mode}
         onModeChange={setMode}
         onOpenPalette={() => setShowPalette(true)}
+        onOpenShortcuts={() => setShowShortcuts(true)}
         onOpenPreview={() => setShowPreview(true)}
         onOpenCode={() => setShowCode(true)}
       />
@@ -104,6 +116,8 @@ function FlowWebShell() {
           onOpenCode={() => setShowCode(true)}
         />
       )}
+
+      {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
     </div>
   );
 }

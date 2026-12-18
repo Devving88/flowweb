@@ -6,6 +6,7 @@ export interface StickyNoteNodeData extends Record<string, unknown> {
   note: FlowStickyNote;
   onChangeText: (noteId: string, text: string) => void;
   onChangeColor: (noteId: string, color: StickyNoteColor) => void;
+  onVote: (noteId: string) => void;
   onDelete: (noteId: string) => void;
 }
 
@@ -22,7 +23,7 @@ const NOTE_STYLES: Record<StickyNoteColor, { bg: string; border: string; text: s
 const COLORS: StickyNoteColor[] = ['yellow', 'pink', 'blue', 'green', 'purple'];
 
 export function StickyNoteCard({ data }: NodeProps<FlowStickyNoteNode>) {
-  const { note, onChangeText, onChangeColor, onDelete } = data;
+  const { note, onChangeText, onChangeColor, onVote, onDelete } = data;
   const theme = NOTE_STYLES[note.color] ?? NOTE_STYLES.yellow;
 
   return (
@@ -64,10 +65,25 @@ export function StickyNoteCard({ data }: NodeProps<FlowStickyNoteNode>) {
       <textarea
         value={note.text}
         onChange={(e) => onChangeText(note.id, e.target.value)}
-        rows={4}
+        rows={3}
         placeholder="พิมพ์โน้ตที่นี่..."
         className={`nodrag nopan w-full resize-none bg-transparent p-3 text-[14px] leading-relaxed font-medium outline-none placeholder:text-black/35 ${theme.text}`}
       />
+
+      {/* Miro/FigJam-style Vote / Reaction bar */}
+      <div className="flex items-center justify-end border-t border-black/10 px-2.5 py-1.5">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onVote(note.id);
+          }}
+          className="nodrag inline-flex items-center gap-1 rounded-full bg-white/70 px-2.5 py-0.5 text-xs font-bold text-slate-900 shadow-xs transition hover:scale-105 hover:bg-white"
+        >
+          <span>👍</span>
+          <span>{note.votes ?? 0}</span>
+        </button>
+      </div>
     </div>
   );
 }

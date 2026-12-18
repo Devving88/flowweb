@@ -2,11 +2,15 @@ import { useState } from 'react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
+  getBezierPath,
   getSmoothStepPath,
+  getStraightPath,
   type Edge,
   type EdgeProps,
 } from '@xyflow/react';
 import { ArrowRightLeft, Trash2 } from 'lucide-react';
+
+export type FlowEdgeStyle = 'smoothstep' | 'bezier' | 'straight';
 
 export interface FlowLinkEdgeData extends Record<string, unknown> {
   sourcePageId: string;
@@ -15,6 +19,7 @@ export interface FlowLinkEdgeData extends Record<string, unknown> {
   label: string;
   kind: 'link' | 'cta' | 'form';
   strokeColor: string;
+  edgeStyle?: FlowEdgeStyle;
   pages: Array<{ id: string; name: string }>;
   onDelete: (sourcePageId: string, handleId: string) => void;
   onChangeTarget: (sourcePageId: string, handleId: string, nextTargetPageId: string) => void;
@@ -38,15 +43,21 @@ export function FlowLinkEdge({
   const [hovered, setHovered] = useState(false);
   const [editing, setEditing] = useState(false);
 
-  const [edgePath, labelX, labelY] = getSmoothStepPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-    borderRadius: 14,
-  });
+  const edgeStyle = data?.edgeStyle ?? 'smoothstep';
+  const [edgePath, labelX, labelY] =
+    edgeStyle === 'bezier'
+      ? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+      : edgeStyle === 'straight'
+        ? getStraightPath({ sourceX, sourceY, targetX, targetY })
+        : getSmoothStepPath({
+            sourceX,
+            sourceY,
+            sourcePosition,
+            targetX,
+            targetY,
+            targetPosition,
+            borderRadius: 14,
+          });
 
   if (!data) {
     return <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} style={style} />;

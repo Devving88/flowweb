@@ -272,5 +272,35 @@ describe('HTML5 + CSS3 generator', () => {
     expect(home?.content).toContain('cdn.tailwindcss.com');
     expect(home?.content).toContain('tailwind.config');
     expect(home?.content).toContain("primary: '#4f46e5'");
+    expect(files.some((f) => f.filename === 'sitemap.mmd')).toBe(true);
+  });
+
+  it('generates valid Mermaid sitemap, flipX/flipY transforms, and bio/product templates', async () => {
+    const { createStarterArtboard, createCanvasLayer } = await import('../data/canvasCatalog');
+    const { generateMermaidSitemap } = await import('../lib/generator');
+    const project = createStarterProject();
+    project.pages[0].name = 'หน้า|แรก\n"หลัก"';
+    const mmd = generateMermaidSitemap(project);
+
+    expect(mmd).toContain('flowchart LR');
+    expect(mmd).not.toContain('"หน้า|แรก');
+    expect(mmd).toContain('-.->|"ส่งฟอร์ม"|');
+
+    const bio = createStarterArtboard('bio', 'page-pricing');
+    const product = createStarterArtboard('product', 'page-contact');
+    expect(bio.layers.length).toBeGreaterThan(4);
+    expect(product.layers.length).toBeGreaterThan(4);
+
+    product.layers.push(
+      createCanvasLayer('image', {
+        name: 'Flipped',
+        rotation: 15,
+        flipX: true,
+        flipY: true,
+      }),
+    );
+    project.pages[0].canvas = product;
+    const html = generatePageHtml(project.pages[0], project, { mode: 'export' });
+    expect(html).toContain('transform:rotate(15deg) scaleX(-1) scaleY(-1)');
   });
 });

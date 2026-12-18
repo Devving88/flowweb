@@ -55,7 +55,7 @@ type Action =
   | { type: 'AUTO_LAYOUT_PAGES' }
   | { type: 'CLEAR_PAGE_OUTGOING_LINKS'; pageId: string }
   | { type: 'ADD_NOTE'; position?: PagePosition; color?: StickyNoteColor; text?: string }
-  | { type: 'UPDATE_NOTE'; noteId: string; patch: Partial<Pick<FlowStickyNote, 'text' | 'color' | 'position'>>; recordHistory?: boolean }
+  | { type: 'UPDATE_NOTE'; noteId: string; patch: Partial<Pick<FlowStickyNote, 'text' | 'color' | 'position' | 'votes'>>; recordHistory?: boolean }
   | { type: 'DELETE_NOTE'; noteId: string }
   | { type: 'DELETE_PAGE'; pageId: string }
   | { type: 'UPDATE_PAGE'; pageId: string; patch: Partial<Pick<PageData, 'name' | 'slug' | 'description'>> }

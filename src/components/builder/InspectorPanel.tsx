@@ -184,11 +184,29 @@ export function InspectorPanel() {
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'SET_HOME_PAGE', pageId: selectedPage.id })}
-                className="w-full rounded-lg border border-indigo-200 bg-indigo-50 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                className="w-full rounded-lg border border-indigo-200 bg-indigo-50 py-2.5 text-[13.5px] font-bold text-indigo-700 hover:bg-indigo-100"
               >
                 ตั้งเป็นหน้าแรก (index.html)
               </button>
             )}
+
+            {/* Webflow-style Google SEO Search Preview */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <div className="mb-2 text-xs font-bold tracking-wide text-slate-600 uppercase">
+                ตัวอย่างบน Google (SEO Preview)
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="truncate font-mono text-xs text-emerald-700">
+                  https://your-site.com/{selectedPage.isHome ? 'index.html' : `${selectedPage.slug}.html`}
+                </div>
+                <div className="mt-0.5 truncate text-[15px] font-bold text-blue-700">
+                  {selectedPage.name} — {project.name}
+                </div>
+                <div className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                  {selectedPage.description || 'เพิ่มคำอธิบายหน้า (Meta Description) เพื่อช่วยให้ผู้ใช้ค้นพบเว็บของคุณบน Google ได้ดีขึ้น'}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

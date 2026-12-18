@@ -101,6 +101,14 @@ export function buildSvgPathD(points: Array<{ x: number; y: number }>): string {
   return d;
 }
 
+export function buildTransformCss(layer: Pick<CanvasLayer, 'rotation' | 'flipX' | 'flipY'>): string {
+  const parts: string[] = [];
+  if (layer.rotation) parts.push(`rotate(${layer.rotation}deg)`);
+  if (layer.flipX) parts.push('scaleX(-1)');
+  if (layer.flipY) parts.push('scaleY(-1)');
+  return parts.length > 0 ? parts.join(' ') : 'none';
+}
+
 export function buildLayerPercentBox(layer: CanvasLayer, artboard: CanvasArtboard) {
   return {
     left: `${((layer.x / artboard.width) * 100).toFixed(3)}%`,

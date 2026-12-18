@@ -38,7 +38,7 @@ import { getPageFilename } from '../../lib/slug';
 import { useProjectStore } from '../../store/useProjectStore';
 import { extractPageLinkAnchors, type StickyNoteColor } from '../../types/schema';
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
-import { FlowLinkEdge, type FlowLinkEdgeType } from './FlowLinkEdge';
+import { FlowLinkEdge, type FlowEdgeStyle, type FlowLinkEdgeType } from './FlowLinkEdge';
 import { PageNodeCard, type FlowPageNode } from './PageNodeCard';
 import { StickyNoteCard, type FlowStickyNoteNode } from './StickyNoteCard';
 
@@ -76,6 +76,7 @@ function FlowCanvasInner({
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
   const [showHint, setShowHint] = useState(true);
+  const [edgeStyle, setEdgeStyle] = useState<FlowEdgeStyle>('smoothstep');
   const [contextMenu, setContextMenu] = useState<FlowMenuState | null>(null);
 
   const targetNameMap = useMemo(() => {
@@ -111,6 +112,15 @@ function FlowCanvasInner({
     [dispatch],
   );
 
+  const handleNoteVote = useCallback(
+    (noteId: string) => {
+      const target = (project.notes ?? []).find((n) => n.id === noteId);
+      if (!target) return;
+      dispatch({ type: 'UPDATE_NOTE', noteId, patch: { votes: (target.votes ?? 0) + 1 } });
+    },
+    [dispatch, project.notes],
+  );
+
   const handleDeleteNote = useCallback(
     (noteId: string) => {
       dispatch({ type: 'DELETE_NOTE', noteId });
@@ -140,6 +150,7 @@ function FlowCanvasInner({
         note,
         onChangeText: handleNoteText,
         onChangeColor: handleNoteColor,
+        onVote: handleNoteVote,
         onDelete: handleDeleteNote,
       },
     }));
@@ -153,6 +164,7 @@ function FlowCanvasInner({
     handleDeletePage,
     handleNoteText,
     handleNoteColor,
+    handleNoteVote,
     handleDeleteNote,
   ]);
 
@@ -226,6 +238,7 @@ function FlowCanvasInner({
             label: anchor.label,
             kind: anchor.kind,
             strokeColor,
+            edgeStyle,
             pages: pageSummaries,
             onDelete: handleDisconnectLink,
             onChangeTarget: handleChangeLinkTarget,
@@ -234,7 +247,7 @@ function FlowCanvasInner({
       }
     }
     return list;
-  }, [project.pages, pageSummaries, handleDisconnectLink, handleChangeLinkTarget]);
+  }, [project.pages, pageSummaries, edgeStyle, handleDisconnectLink, handleChangeLinkTarget]);
 
   const lastDragPosRef = useRef<Record<string, { x: number; y: number }>>({});
 
@@ -683,6 +696,30 @@ function FlowCanvasInner({
           <StickyNote className="h-4 w-4" />
           <span>เพิ่มโน้ต</span>
         </button>
+
+        {/* draw.io-style Edge Line Style Switcher */}
+        <div className="hidden items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md sm:flex">
+          {(
+            [
+              { id: 'smoothstep', label: 'ฉากโค้ง' },
+              { id: 'bezier', label: 'โค้งมน' },
+              { id: 'straight', label: 'เส้นตรง' },
+            ] as const
+          ).map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => setEdgeStyle(st.id)}
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                edgeStyle === st.id
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {st.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Helpful usage tip */}
