@@ -1,5 +1,5 @@
 import type { CanvasArtboard, CanvasLayer } from '../types/schema';
-import { buildSvgPathD } from './canvasCss';
+import { buildFilterCss, buildSvgPathD } from './canvasCss';
 import { toSlug } from './slug';
 
 function traceRoundedRect(
@@ -61,6 +61,20 @@ function traceMaskPath(ctx: CanvasRenderingContext2D, layer: CanvasLayer) {
     const pts = [
       [0.5, 0], [0.61, 0.35], [0.98, 0.35], [0.68, 0.57], [0.79, 0.91],
       [0.5, 0.7], [0.21, 0.91], [0.32, 0.57], [0.02, 0.35], [0.39, 0.35],
+    ];
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => {
+      if (i === 0) ctx.moveTo(w * px, h * py);
+      else ctx.lineTo(w * px, h * py);
+    });
+    ctx.closePath();
+    return;
+  }
+  if (layer.mask === 'heart') {
+    const pts = [
+      [0.5, 0.9], [0.12, 0.56], [0.02, 0.38], [0.06, 0.2],
+      [0.22, 0.08], [0.39, 0.12], [0.5, 0.26], [0.61, 0.12],
+      [0.78, 0.08], [0.94, 0.2], [0.98, 0.38], [0.88, 0.56],
     ];
     ctx.beginPath();
     pts.forEach(([px, py], i) => {
@@ -140,6 +154,10 @@ export async function exportArtboardAsPng(
     ctx.globalAlpha = Math.min(1, Math.max(0, layer.opacity));
     if (layer.blendMode && layer.blendMode !== 'normal') {
       ctx.globalCompositeOperation = layer.blendMode as GlobalCompositeOperation;
+    }
+    const filterCss = buildFilterCss(layer.filters);
+    if (filterCss !== 'none' && 'filter' in ctx) {
+      ctx.filter = filterCss;
     }
 
     const cx = layer.x + layer.width / 2;
@@ -228,7 +246,14 @@ export async function exportArtboardAsPng(
     ctx.restore();
   }
 
-  const dataUrl = canvas.toDataURL('image/png');
+  let dataUrl: string;
+  try {
+    dataUrl = canvas.toDataURL('image/png');
+  } catch {
+    throw new Error(
+      'ไม่สามารถส่งออก PNG ได้ เพราะมีรูปภาพจาก URL ภายนอกที่ไม่อนุญาต CORS กรุณาอัปโหลดรูปจากเครื่องแทน',
+    );
+  }
   const a = document.createElement('a');
   a.href = dataUrl;
   a.download = `${toSlug(filenameBase, 'flowweb-design')}.png`;

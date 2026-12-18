@@ -1455,11 +1455,13 @@ export function StudioCanvas({
       {/* Bottom status bar */}
       <div className="flex h-8 shrink-0 items-center justify-between border-t border-slate-700/80 bg-[#1e2128] px-4 text-xs text-slate-300">
         <span>
-          {isDrawingTool
-            ? `โหมด${activeTool === 'highlighter' ? 'ไฮไลต์' : 'พู่กัน'}: ลากวาดบนกระดานได้เลย • กด V เพื่อกลับโหมดเลือก`
-            : activeTool === 'select'
-              ? 'กด Enter ปรับขนาดด่วน • คลิกขวาเปิดเมนู • ลากย้าย/ขยาย/หมุน • ดับเบิลคลิกแก้ข้อความ • Delete ลบ'
-              : `คลิกบนกระดานเพื่อวาง "${activeTool}"`}
+          {selectedLayerIds.length > 1
+            ? `เลือกอยู่ ${selectedLayerIds.length} Layers • ลากย้ายหรือกด Delete ลบพร้อมกันได้ (3+ ชิ้นกดกระจาย ↔/↕ ด้านบน)`
+            : isDrawingTool
+              ? `โหมด${activeTool === 'highlighter' ? 'ไฮไลต์' : 'พู่กัน'}: ลากวาดบนกระดานได้เลย • กด V เพื่อกลับโหมดเลือก`
+              : activeTool === 'select'
+                ? 'Shift+คลิก เลือกหลายอัน • Enter ปรับขนาดด่วน • คลิกขวาเปิดเมนู • Delete ลบ'
+                : `คลิกบนกระดานเพื่อวาง "${activeTool}"`}
         </span>
         <span className="font-mono font-semibold text-indigo-300">{artboard.layers.length} layers</span>
       </div>

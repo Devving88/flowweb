@@ -1330,9 +1330,10 @@ export function generatePageHtml(
     .map((s) => renderSectionHtml(s, project.pages, options, page.id))
     .join('\n    ');
 
-  const fullCss = `${generateStylesCss(project.theme)}${
-    project.customCss?.trim() ? `\n\n/* Custom CSS */\n${project.customCss}\n` : ''
-  }`;
+  const safeCustomCss = project.customCss?.trim()
+    ? `\n\n/* Custom CSS */\n${project.customCss.replace(/<\/style/gi, '<\\/style')}\n`
+    : '';
+  const fullCss = `${generateStylesCss(project.theme)}${safeCustomCss}`;
   const headStyle = options.inlineStyles
     ? `<style>\n${fullCss}\n</style>`
     : `<link rel="stylesheet" href="styles.css" />`;
@@ -1343,7 +1344,7 @@ export function generatePageHtml(
 
   const customScript =
     options.mode === 'export' && project.customJs?.trim()
-      ? `\n    <script>\n${project.customJs}\n    </script>`
+      ? `\n    <script>\n${project.customJs.replace(/<\/script/gi, '<\\/script')}\n    </script>`
       : '';
   const bridge = options.previewBridge ? `\n    ${PREVIEW_BRIDGE_SCRIPT}` : '';
 
@@ -1389,10 +1390,23 @@ export function generateTailwindPageHtml(page: PageData, project: ProjectSchema)
   const mainSections = page.sections.filter((s) => s.type !== 'navbar' && s.type !== 'footer');
 
   const opts: RenderOptions = { mode: 'export' };
-  const navHtml = navSections.map((s) => renderSectionHtml(s, project.pages, opts)).join('\n    ');
+  const navHtml = navSections
+    .map((s) => renderSectionHtml(s, project.pages, opts, page.id))
+    .join('\n    ');
   const artboardHtml = renderArtboardHtml(page.canvas, project.pages, opts);
-  const mainHtml = mainSections.map((s) => renderSectionHtml(s, project.pages, opts)).join('\n    ');
-  const footerHtml = footerSections.map((s) => renderSectionHtml(s, project.pages, opts)).join('\n    ');
+  const mainHtml = mainSections
+    .map((s) => renderSectionHtml(s, project.pages, opts, page.id))
+    .join('\n    ');
+  const footerHtml = footerSections
+    .map((s) => renderSectionHtml(s, project.pages, opts, page.id))
+    .join('\n    ');
+
+  const safeCustomCss = project.customCss?.trim()
+    ? `\n\n/* Custom CSS */\n${project.customCss.replace(/<\/style/gi, '<\\/style')}\n`
+    : '';
+  const customScript = project.customJs?.trim()
+    ? `\n    <script>\n${project.customJs.replace(/<\/script/gi, '<\\/script')}\n    </script>`
+    : '';
 
   const descriptionMeta = page.description
     ? `\n    <meta name="description" content="${escapeHtml(page.description)}" />`
@@ -1406,7 +1420,7 @@ export function generateTailwindPageHtml(page: PageData, project: ProjectSchema)
     <title>${escapeHtml(page.name)} — ${escapeHtml(project.name)}</title>${descriptionMeta}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="${GOOGLE_FONTS_LINK}" rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
@@ -1427,7 +1441,7 @@ export function generateTailwindPageHtml(page: PageData, project: ProjectSchema)
       };
     </script>
     <style>
-${generateStylesCss(theme)}
+${generateStylesCss(theme)}${safeCustomCss}
     </style>
   </head>
   <body class="antialiased" style="background:${bg};color:${text};">
@@ -1436,7 +1450,7 @@ ${generateStylesCss(theme)}
       ${artboardHtml}
       ${mainHtml}
     </main>
-    ${footerHtml}
+    ${footerHtml}${customScript}
   </body>
 </html>
 `;

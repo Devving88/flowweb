@@ -253,11 +253,13 @@ function reducer(state: StoreState, action: Action): StoreState {
     case 'SELECT_PAGE': {
       const target = state.project.pages.find((p) => p.id === action.pageId);
       if (!target) return state;
+      const nextLayerId = target.canvas?.layers[target.canvas.layers.length - 1]?.id ?? null;
       return {
         ...state,
         selectedPageId: target.id,
         selectedSectionId: target.sections[0]?.id ?? null,
-        selectedLayerId: target.canvas?.layers[target.canvas.layers.length - 1]?.id ?? null,
+        selectedLayerId: nextLayerId,
+        selectedLayerIds: nextLayerId ? [nextLayerId] : [],
       };
     }
     case 'SELECT_SECTION':
@@ -456,9 +458,11 @@ function reducer(state: StoreState, action: Action): StoreState {
         p.id === action.pageId ? { ...p, canvas: artboard } : p,
       );
       const next = pushHistory(state, { ...state.project, pages });
+      const nextLayerId = artboard.layers[artboard.layers.length - 1]?.id ?? null;
       return {
         ...next,
-        selectedLayerId: artboard.layers[artboard.layers.length - 1]?.id ?? null,
+        selectedLayerId: nextLayerId,
+        selectedLayerIds: nextLayerId ? [nextLayerId] : [],
       };
     }
 
@@ -486,7 +490,7 @@ function reducer(state: StoreState, action: Action): StoreState {
         };
       });
       const next = pushHistory(state, { ...state.project, pages });
-      return { ...next, selectedLayerId: layer.id };
+      return { ...next, selectedLayerId: layer.id, selectedLayerIds: [layer.id] };
     }
 
     case 'UPDATE_LAYER': {
@@ -530,12 +534,16 @@ function reducer(state: StoreState, action: Action): StoreState {
       const nextPage = pages.find((p) => p.id === action.pageId);
       const next = pushHistory(state, { ...state.project, pages });
       const remaining = nextPage?.canvas?.layers ?? [];
+      const nextLayerId =
+        state.selectedLayerId === action.layerId
+          ? (remaining[remaining.length - 1]?.id ?? null)
+          : state.selectedLayerId;
       return {
         ...next,
-        selectedLayerId:
-          state.selectedLayerId === action.layerId
-            ? (remaining[remaining.length - 1]?.id ?? null)
-            : state.selectedLayerId,
+        selectedLayerId: nextLayerId,
+        selectedLayerIds: state.selectedLayerIds.filter(
+          (id) => id !== action.layerId && remaining.some((l) => l.id === id),
+        ),
       };
     }
 
@@ -561,7 +569,12 @@ function reducer(state: StoreState, action: Action): StoreState {
         return { ...p, canvas: { ...p.canvas, layers: nextLayers } };
       });
       const next = pushHistory(state, { ...state.project, pages });
-      return { ...next, selectedLayerId: clonedId ?? state.selectedLayerId };
+      const nextLayerId = clonedId ?? state.selectedLayerId;
+      return {
+        ...next,
+        selectedLayerId: nextLayerId,
+        selectedLayerIds: nextLayerId ? [nextLayerId] : [],
+      };
     }
 
     case 'REORDER_LAYERS': {
@@ -590,7 +603,7 @@ function reducer(state: StoreState, action: Action): StoreState {
         return { ...p, canvas: { ...p.canvas, layers: [] } };
       });
       const next = pushHistory(state, { ...state.project, pages });
-      return { ...next, selectedLayerId: null };
+      return { ...next, selectedLayerId: null, selectedLayerIds: [] };
     }
 
     case 'PUSH_SNAPSHOT': {
@@ -624,10 +637,13 @@ function reducer(state: StoreState, action: Action): StoreState {
         ...state.project,
         pages: [...state.project.pages, newPage],
       });
+      const nextLayerId = newPage.canvas?.layers[newPage.canvas.layers.length - 1]?.id ?? null;
       return {
         ...next,
         selectedPageId: newPage.id,
         selectedSectionId: newPage.sections[0]?.id ?? null,
+        selectedLayerId: nextLayerId,
+        selectedLayerIds: nextLayerId ? [nextLayerId] : [],
       };
     }
 
@@ -661,11 +677,13 @@ function reducer(state: StoreState, action: Action): StoreState {
         ...state.project,
         pages: [...state.project.pages, cloned],
       });
+      const nextLayerId = cloned.canvas?.layers[cloned.canvas.layers.length - 1]?.id ?? null;
       return {
         ...next,
         selectedPageId: cloned.id,
         selectedSectionId: cloned.sections[0]?.id ?? null,
-        selectedLayerId: cloned.canvas?.layers[cloned.canvas.layers.length - 1]?.id ?? null,
+        selectedLayerId: nextLayerId,
+        selectedLayerIds: nextLayerId ? [nextLayerId] : [],
       };
     }
 
@@ -785,10 +803,14 @@ function reducer(state: StoreState, action: Action): StoreState {
         state.selectedPageId === action.pageId ? remaining[0].id : state.selectedPageId;
       const selectedObj = remaining.find((p) => p.id === nextSelected);
       const next = pushHistory(state, { ...state.project, pages: remaining });
+      const nextLayerId =
+        selectedObj?.canvas?.layers[selectedObj.canvas.layers.length - 1]?.id ?? null;
       return {
         ...next,
         selectedPageId: nextSelected,
         selectedSectionId: selectedObj?.sections[0]?.id ?? null,
+        selectedLayerId: nextLayerId,
+        selectedLayerIds: nextLayerId ? [nextLayerId] : [],
       };
     }
 

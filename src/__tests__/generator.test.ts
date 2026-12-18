@@ -370,4 +370,23 @@ describe('HTML5 + CSS3 generator', () => {
     expect(css).toContain('.custom-demo { color: hotpink; }');
     expect(css).toContain('@keyframes fw-page-fade');
   });
+
+  it('guards inline style/script breakout and includes Thai fonts & active nav in Tailwind mode', () => {
+    const project = createStarterProject();
+    project.customCss = '.a{color:red}</style><script>alert(1)</script>';
+    project.customJs = 'console.log("</script>")';
+
+    const previewHtml = generatePageHtml(project.pages[0], project, {
+      mode: 'preview',
+      inlineStyles: true,
+    });
+    expect(previewHtml).not.toContain('</style><script>alert(1)');
+    expect(previewHtml).toContain('<\\/style');
+
+    const twFiles = generateProjectFiles(project, 'tailwind');
+    const twHome = twFiles.find((f) => f.filename === 'index.html')!.content;
+    expect(twHome).toContain('Prompt:wght@');
+    expect(twHome).toContain('is-active');
+    expect(twHome).toContain('<\\/script');
+  });
 });
