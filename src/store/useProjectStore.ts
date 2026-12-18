@@ -49,6 +49,9 @@ type Action =
   | { type: 'PUSH_SNAPSHOT'; snapshot: ProjectSchema }
   | { type: 'RENAME_PROJECT'; name: string }
   | { type: 'ADD_PAGE'; template: PageTemplateKey; name?: string; position?: PagePosition }
+  | { type: 'DUPLICATE_PAGE'; pageId: string }
+  | { type: 'AUTO_LAYOUT_PAGES' }
+  | { type: 'CLEAR_PAGE_OUTGOING_LINKS'; pageId: string }
   | { type: 'DELETE_PAGE'; pageId: string }
   | { type: 'UPDATE_PAGE'; pageId: string; patch: Partial<Pick<PageData, 'name' | 'slug' | 'description'>> }
   | { type: 'SET_HOME_PAGE'; pageId: string }
@@ -418,6 +421,105 @@ function reducer(state: StoreState, action: Action): StoreState {
         selectedPageId: newPage.id,
         selectedSectionId: newPage.sections[0]?.id ?? null,
       };
+    }
+
+    case 'DUPLICATE_PAGE': {
+      const orig = state.project.pages.find((p) => p.id === action.pageId);
+      if (!orig) return state;
+      const existingSlugs = state.project.pages.map((p) => p.slug);
+      const newPageId = `page-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const cloned: PageData = {
+        ...orig,
+        id: newPageId,
+        name: `${orig.name} (Copy)`,
+        slug: ensureUniqueSlug(`${orig.slug}-copy`, existingSlugs, 'page'),
+        isHome: false,
+        position: { x: orig.position.x + 60, y: orig.position.y + 60 },
+        sections: orig.sections.map((s) => cloneSectionWithNewIds(s)),
+        canvas: orig.canvas
+          ? {
+              ...orig.canvas,
+              layers: orig.canvas.layers.map((l) =>
+                createCanvasLayer(l.type, {
+                  ...JSON.parse(JSON.stringify(l)),
+                  id: undefined,
+                }),
+              ),
+            }
+          : undefined,
+      };
+      const next = pushHistory(state, {
+        ...state.project,
+        pages: [...state.project.pages, cloned],
+      });
+      return {
+        ...next,
+        selectedPageId: cloned.id,
+        selectedSectionId: cloned.sections[0]?.id ?? null,
+      };
+    }
+
+    case 'AUTO_LAYOUT_PAGES': {
+      const cols = Math.max(2, Math.ceil(Math.sqrt(state.project.pages.length)));
+      const pages = state.project.pages.map((p, idx) => ({
+        ...p,
+        position: {
+          x: 60 + (idx % cols) * 380,
+          y: 60 + Math.floor(idx / cols) * 380,
+        },
+      }));
+      return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'CLEAR_PAGE_OUTGOING_LINKS': {
+      const clearLink = <T extends { targetPageId?: string }>(lnk: T): T => ({
+        ...lnk,
+        targetPageId: undefined,
+      });
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        return {
+          ...p,
+          sections: p.sections.map((section): Section => {
+            switch (section.type) {
+              case 'navbar':
+                return {
+                  ...section,
+                  links: section.links.map(clearLink),
+                  cta: section.cta ? clearLink(section.cta) : undefined,
+                };
+              case 'hero':
+                return {
+                  ...section,
+                  primaryCta: clearLink(section.primaryCta),
+                  secondaryCta: section.secondaryCta ? clearLink(section.secondaryCta) : undefined,
+                };
+              case 'content':
+                return { ...section, cta: section.cta ? clearLink(section.cta) : undefined };
+              case 'pricing':
+                return {
+                  ...section,
+                  tiers: section.tiers.map((t) => ({ ...t, cta: clearLink(t.cta) })),
+                };
+              case 'cta':
+                return { ...section, cta: clearLink(section.cta) };
+              case 'form':
+                return { ...section, submitTargetPageId: undefined };
+              case 'footer':
+                return { ...section, links: section.links.map(clearLink) };
+              default:
+                return section;
+            }
+          }),
+          canvas: p.canvas
+            ? {
+                ...p.canvas,
+                layers: p.canvas.layers.map((l) => ({ ...l, targetPageId: undefined })),
+              }
+            : undefined,
+        };
+      });
+      return pushHistory(state, { ...state.project, pages });
     }
 
     case 'DELETE_PAGE': {

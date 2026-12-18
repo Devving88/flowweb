@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
   CreditCard,
   FilePlus2,
   GripVertical,
@@ -17,6 +20,7 @@ import {
 import { BLOCK_CATALOG } from '../../data/blockCatalog';
 import { useProjectStore } from '../../store/useProjectStore';
 import type { SectionType } from '../../types/schema';
+import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 
 const BLOCK_ICONS: Record<SectionType, typeof PanelTop> = {
   navbar: PanelTop,
@@ -44,6 +48,11 @@ export function BlockPalette() {
   const { project, selectedPage, selectedSection, dispatch } = useProjectStore();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    items: ContextMenuItem[];
+  } | null>(null);
 
   if (!selectedPage) return null;
 
@@ -86,6 +95,42 @@ export function BlockPalette() {
                 key={page.id}
                 type="button"
                 onClick={() => dispatch({ type: 'SELECT_PAGE', pageId: page.id })}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    items: [
+                      { id: 'hdr', header: page.name },
+                      {
+                        id: 'dup',
+                        label: 'ทำสำเนาหน้านี้',
+                        icon: <Copy className="h-3.5 w-3.5" />,
+                        onSelect: () => dispatch({ type: 'DUPLICATE_PAGE', pageId: page.id }),
+                      },
+                      {
+                        id: 'home',
+                        label: 'ตั้งเป็นหน้าแรก (index.html)',
+                        icon: <Home className="h-3.5 w-3.5" />,
+                        disabled: page.isHome,
+                        onSelect: () => dispatch({ type: 'SET_HOME_PAGE', pageId: page.id }),
+                      },
+                      { id: 'div', divider: true },
+                      {
+                        id: 'del',
+                        label: 'ลบหน้านี้',
+                        icon: <Trash2 className="h-3.5 w-3.5" />,
+                        danger: true,
+                        disabled: project.pages.length <= 1,
+                        onSelect: () => {
+                          if (window.confirm(`ต้องการลบหน้า "${page.name}" หรือไม่?`)) {
+                            dispatch({ type: 'DELETE_PAGE', pageId: page.id });
+                          }
+                        },
+                      },
+                    ],
+                  });
+                }}
                 className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
                   active
                     ? 'bg-indigo-50 font-semibold text-indigo-700'
@@ -138,6 +183,80 @@ export function BlockPalette() {
                     setOverIndex(null);
                   }}
                   onClick={() => dispatch({ type: 'SELECT_SECTION', sectionId: section.id })}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    dispatch({ type: 'SELECT_SECTION', sectionId: section.id });
+                    setContextMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      items: [
+                        { id: 'hdr', header: `Section: ${SECTION_LABELS[section.type]}` },
+                        {
+                          id: 'up',
+                          label: 'เลื่อนขึ้น',
+                          icon: <ArrowUp className="h-3.5 w-3.5" />,
+                          disabled: index <= 0,
+                          onSelect: () =>
+                            dispatch({
+                              type: 'REORDER_SECTIONS',
+                              pageId: selectedPage.id,
+                              fromIndex: index,
+                              toIndex: index - 1,
+                            }),
+                        },
+                        {
+                          id: 'down',
+                          label: 'เลื่อนลง',
+                          icon: <ArrowDown className="h-3.5 w-3.5" />,
+                          disabled: index >= selectedPage.sections.length - 1,
+                          onSelect: () =>
+                            dispatch({
+                              type: 'REORDER_SECTIONS',
+                              pageId: selectedPage.id,
+                              fromIndex: index,
+                              toIndex: index + 1,
+                            }),
+                        },
+                        {
+                          id: 'dup',
+                          label: 'ทำสำเนา Section',
+                          icon: <Copy className="h-3.5 w-3.5" />,
+                          onSelect: () =>
+                            dispatch({
+                              type: 'DUPLICATE_SECTION',
+                              pageId: selectedPage.id,
+                              sectionId: section.id,
+                            }),
+                        },
+                        { id: 'div-add', divider: true },
+                        { id: 'hdr-add', header: 'แทรกด้านล่าง' },
+                        ...(['hero', 'features', 'pricing', 'cta', 'form'] as const).map((t) => ({
+                          id: `ins-${t}`,
+                          label: `+ ${SECTION_LABELS[t]}`,
+                          onSelect: () =>
+                            dispatch({
+                              type: 'ADD_SECTION',
+                              pageId: selectedPage.id,
+                              sectionType: t,
+                              index: index + 1,
+                            }),
+                        })),
+                        { id: 'div-del', divider: true },
+                        {
+                          id: 'del',
+                          label: 'ลบ Section นี้',
+                          icon: <Trash2 className="h-3.5 w-3.5" />,
+                          danger: true,
+                          onSelect: () =>
+                            dispatch({
+                              type: 'DELETE_SECTION',
+                              pageId: selectedPage.id,
+                              sectionId: section.id,
+                            }),
+                        },
+                      ],
+                    });
+                  }}
                   className={`group flex cursor-pointer items-center justify-between rounded-lg border px-2 py-1.5 text-xs transition ${
                     isOver
                       ? 'border-indigo-400 bg-indigo-50'
@@ -211,6 +330,15 @@ export function BlockPalette() {
           })}
         </div>
       </div>
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenu.items}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </aside>
   );
 }

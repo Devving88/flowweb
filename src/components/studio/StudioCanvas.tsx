@@ -1,15 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ChevronsDown,
+  ChevronsUp,
+  Circle,
+  ClipboardPaste,
+  Copy,
   Eye,
   EyeOff,
   Grid3x3,
+  Image as ImageIcon,
+  Lock,
   Magnet,
+  Minus,
+  Paintbrush,
+  Palette,
+  RectangleHorizontal,
+  Redo2,
+  RotateCcw,
   RotateCw,
   Sparkles,
+  Square,
   Trash2,
+  Type,
+  Undo2,
+  Unlock,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { DEFAULT_FILTERS } from '../../data/canvasCatalog';
 import {
   buildArtboardBgCss,
   buildBackgroundCss,
@@ -21,12 +41,14 @@ import {
 } from '../../lib/canvasCss';
 import { useProjectStore } from '../../store/useProjectStore';
 import type { CanvasLayer } from '../../types/schema';
+import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import { readMediaFileToLayer } from './MediaLibraryModal';
 import type { StudioTool } from './StudioToolbar';
 
 interface StudioCanvasProps {
   activeTool: StudioTool;
   onToolChange: (tool: StudioTool) => void;
+  onOpenMedia: (tab: 'upload' | 'url' | 'stickers') => void;
   brushColor: string;
   brushWidth: number;
 }
@@ -64,14 +86,21 @@ const RESIZE_HANDLES: Array<{ id: ResizeHandle; cls: string; cursor: string }> =
 export function StudioCanvas({
   activeTool,
   onToolChange,
+  onOpenMedia,
   brushColor,
   brushWidth,
 }: StudioCanvasProps) {
-  const { project, selectedPage, selectedLayer, dispatch } = useProjectStore();
+  const { project, selectedPage, selectedLayer, canUndo, canRedo, dispatch } = useProjectStore();
   const [zoom, setZoom] = useState(0.85);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [drawingPoints, setDrawingPoints] = useState<Array<{ x: number; y: number }>>([]);
   const [isDragOverFile, setIsDragOverFile] = useState(false);
+  const [copiedStyle, setCopiedStyle] = useState<Partial<CanvasLayer> | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    items: ContextMenuItem[];
+  } | null>(null);
   const artboardRef = useRef<HTMLDivElement>(null);
   const interactionRef = useRef<InteractionState | null>(null);
 
@@ -386,6 +415,238 @@ export function StudioCanvas({
     }
   };
 
+  const openLayerContextMenu = (e: React.MouseEvent, layer: CanvasLayer) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+    const idx = artboard.layers.findIndex((l) => l.id === layer.id);
+    const maxIdx = artboard.layers.length - 1;
+
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { id: 'hdr', header: `${layer.name} (${layer.type})` },
+        {
+          id: 'bring-front',
+          label: 'นำขึ้นมาหน้าสุด (Bring to Front)',
+          icon: <ChevronsUp className="h-3.5 w-3.5" />,
+          disabled: idx >= maxIdx,
+          onSelect: () =>
+            dispatch({ type: 'REORDER_LAYERS', pageId: selectedPage.id, fromIndex: idx, toIndex: maxIdx }),
+        },
+        {
+          id: 'bring-fwd',
+          label: 'เลื่อนขึ้น 1 ชั้น (Forward)',
+          icon: <ArrowUp className="h-3.5 w-3.5" />,
+          disabled: idx >= maxIdx,
+          onSelect: () =>
+            dispatch({ type: 'REORDER_LAYERS', pageId: selectedPage.id, fromIndex: idx, toIndex: idx + 1 }),
+        },
+        {
+          id: 'send-back',
+          label: 'เลื่อนลง 1 ชั้น (Backward)',
+          icon: <ArrowDown className="h-3.5 w-3.5" />,
+          disabled: idx <= 0,
+          onSelect: () =>
+            dispatch({ type: 'REORDER_LAYERS', pageId: selectedPage.id, fromIndex: idx, toIndex: idx - 1 }),
+        },
+        {
+          id: 'send-bottom',
+          label: 'ส่งไปหลังสุด (Send to Back)',
+          icon: <ChevronsDown className="h-3.5 w-3.5" />,
+          disabled: idx <= 0,
+          onSelect: () =>
+            dispatch({ type: 'REORDER_LAYERS', pageId: selectedPage.id, fromIndex: idx, toIndex: 0 }),
+        },
+        { id: 'div-1', divider: true },
+        {
+          id: 'dup',
+          label: 'ทำสำเนา Layer',
+          icon: <Copy className="h-3.5 w-3.5" />,
+          shortcut: 'Ctrl+D',
+          onSelect: () =>
+            dispatch({ type: 'DUPLICATE_LAYER', pageId: selectedPage.id, layerId: layer.id }),
+        },
+        {
+          id: 'center-h',
+          label: 'จัดกึ่งกลางแนวนอน',
+          icon: <Minus className="h-3.5 w-3.5" />,
+          onSelect: () =>
+            dispatch({
+              type: 'UPDATE_LAYER',
+              pageId: selectedPage.id,
+              layerId: layer.id,
+              patch: { x: Math.round((artboard.width - layer.width) / 2) },
+            }),
+        },
+        {
+          id: 'center-v',
+          label: 'จัดกึ่งกลางแนวตั้ง',
+          icon: <Minus className="h-3.5 w-3.5 rotate-90" />,
+          onSelect: () =>
+            dispatch({
+              type: 'UPDATE_LAYER',
+              pageId: selectedPage.id,
+              layerId: layer.id,
+              patch: { y: Math.round((artboard.height - layer.height) / 2) },
+            }),
+        },
+        { id: 'div-2', divider: true },
+        {
+          id: 'copy-style',
+          label: 'คัดลอกสไตล์ (Copy Style)',
+          icon: <Palette className="h-3.5 w-3.5" />,
+          onSelect: () =>
+            setCopiedStyle({
+              fill: layer.fill,
+              useGradient: layer.useGradient,
+              gradientEnd: layer.gradientEnd,
+              gradientAngle: layer.gradientAngle,
+              strokeColor: layer.strokeColor,
+              strokeWidth: layer.strokeWidth,
+              strokeStyle: layer.strokeStyle,
+              borderRadius: layer.borderRadius,
+              opacity: layer.opacity,
+              blendMode: layer.blendMode,
+              filters: { ...layer.filters },
+              shadow: { ...layer.shadow },
+              mask: layer.mask,
+              animation: layer.animation,
+            }),
+        },
+        {
+          id: 'paste-style',
+          label: 'วางสไตล์ (Paste Style)',
+          icon: <ClipboardPaste className="h-3.5 w-3.5" />,
+          disabled: !copiedStyle,
+          onSelect: () => {
+            if (!copiedStyle) return;
+            dispatch({
+              type: 'UPDATE_LAYER',
+              pageId: selectedPage.id,
+              layerId: layer.id,
+              patch: copiedStyle,
+            });
+          },
+        },
+        {
+          id: 'reset-fx',
+          label: 'รีเซ็ตฟิลเตอร์ / หมุน / Animation',
+          icon: <RotateCcw className="h-3.5 w-3.5" />,
+          onSelect: () =>
+            dispatch({
+              type: 'UPDATE_LAYER',
+              pageId: selectedPage.id,
+              layerId: layer.id,
+              patch: {
+                rotation: 0,
+                opacity: 1,
+                blendMode: 'normal',
+                mask: 'none',
+                animation: 'none',
+                filters: { ...DEFAULT_FILTERS },
+              },
+            }),
+        },
+        { id: 'div-3', divider: true },
+        {
+          id: 'toggle-vis',
+          label: layer.visible ? 'ซ่อน Layer' : 'แสดง Layer',
+          icon: layer.visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />,
+          onSelect: () =>
+            dispatch({
+              type: 'UPDATE_LAYER',
+              pageId: selectedPage.id,
+              layerId: layer.id,
+              patch: { visible: !layer.visible },
+            }),
+        },
+        {
+          id: 'toggle-lock',
+          label: layer.locked ? 'ปลดล็อก Layer' : 'ล็อก Layer',
+          icon: layer.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />,
+          onSelect: () =>
+            dispatch({
+              type: 'UPDATE_LAYER',
+              pageId: selectedPage.id,
+              layerId: layer.id,
+              patch: { locked: !layer.locked },
+            }),
+        },
+        {
+          id: 'del',
+          label: 'ลบ Layer',
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          shortcut: 'Del',
+          danger: true,
+          onSelect: () =>
+            dispatch({ type: 'DELETE_LAYER', pageId: selectedPage.id, layerId: layer.id }),
+        },
+      ],
+    });
+  };
+
+  const openCanvasContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const pt = getLocalPoint(e.clientX, e.clientY);
+    const addAt = (type: CanvasLayer['type']) =>
+      dispatch({
+        type: 'ADD_LAYER',
+        pageId: selectedPage.id,
+        layerType: type,
+        overrides: { x: snap(pt.x - 60), y: snap(pt.y - 30) },
+      });
+
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { id: 'hdr', header: 'เพิ่มองค์ประกอบตรงนี้' },
+        { id: 'add-text', label: 'เพิ่มข้อความ', icon: <Type className="h-3.5 w-3.5" />, shortcut: 'T', onSelect: () => addAt('text') },
+        { id: 'add-rect', label: 'เพิ่มสี่เหลี่ยม', icon: <Square className="h-3.5 w-3.5" />, shortcut: 'R', onSelect: () => addAt('rect') },
+        { id: 'add-circle', label: 'เพิ่มวงกลม', icon: <Circle className="h-3.5 w-3.5" />, shortcut: 'O', onSelect: () => addAt('circle') },
+        { id: 'add-line', label: 'เพิ่มเส้นคั่น', icon: <Minus className="h-3.5 w-3.5" />, shortcut: 'L', onSelect: () => addAt('line') },
+        { id: 'add-button', label: 'เพิ่มปุ่มลิงก์', icon: <RectangleHorizontal className="h-3.5 w-3.5" />, shortcut: 'B', onSelect: () => addAt('button') },
+        { id: 'div-1', divider: true },
+        { id: 'add-media', label: 'นำเข้า GIF / รูปภาพ / วิดีโอ', icon: <ImageIcon className="h-3.5 w-3.5" />, shortcut: 'I', onSelect: () => onOpenMedia('upload') },
+        { id: 'add-sticker', label: 'สติกเกอร์ & ป้ายเคลื่อนไหว', icon: <Sparkles className="h-3.5 w-3.5" />, shortcut: 'S', onSelect: () => onOpenMedia('stickers') },
+        { id: 'brush', label: 'เครื่องมือพู่กันวาดอิสระ', icon: <Paintbrush className="h-3.5 w-3.5" />, shortcut: 'P', onSelect: () => onToolChange('brush') },
+        { id: 'div-2', divider: true },
+        {
+          id: 'grid',
+          label: artboard.showGrid ? 'ซ่อนตาราง Grid' : 'แสดงตาราง Grid',
+          icon: <Grid3x3 className="h-3.5 w-3.5" />,
+          onSelect: () =>
+            dispatch({ type: 'UPDATE_CANVAS', pageId: selectedPage.id, patch: { showGrid: !artboard.showGrid } }),
+        },
+        {
+          id: 'snap',
+          label: artboard.snapToGrid ? 'ปิด Snap to Grid' : 'เปิด Snap to Grid',
+          icon: <Magnet className="h-3.5 w-3.5" />,
+          onSelect: () =>
+            dispatch({ type: 'UPDATE_CANVAS', pageId: selectedPage.id, patch: { snapToGrid: !artboard.snapToGrid } }),
+        },
+        { id: 'div-3', divider: true },
+        { id: 'undo', label: 'ย้อนกลับ (Undo)', icon: <Undo2 className="h-3.5 w-3.5" />, shortcut: 'Ctrl+Z', disabled: !canUndo, onSelect: () => dispatch({ type: 'UNDO' }) },
+        { id: 'redo', label: 'ทำซ้ำ (Redo)', icon: <Redo2 className="h-3.5 w-3.5" />, shortcut: 'Ctrl+Y', disabled: !canRedo, onSelect: () => dispatch({ type: 'REDO' }) },
+        { id: 'div-4', divider: true },
+        {
+          id: 'clear',
+          label: 'ล้าง Layer ทั้งหมด',
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          danger: true,
+          disabled: artboard.layers.length === 0,
+          onSelect: () => {
+            if (window.confirm('ต้องการล้าง Layer ทั้งหมดในหน้านี้หรือไม่?')) {
+              dispatch({ type: 'CLEAR_CANVAS', pageId: selectedPage.id });
+            }
+          },
+        },
+      ],
+    });
+  };
+
   const gridBg = artboard.showGrid
     ? `linear-gradient(to right, rgba(100,116,139,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.14) 1px, transparent 1px)`
     : undefined;
@@ -528,6 +789,7 @@ export function StudioCanvas({
             }}
             onDragLeave={() => setIsDragOverFile(false)}
             onDrop={(e) => void handleFileDrop(e)}
+            onContextMenu={openCanvasContextMenu}
             style={{
               width: artboard.width,
               height: artboard.height,
@@ -587,6 +849,7 @@ export function StudioCanvas({
                 <div
                   key={layer.id}
                   onPointerDown={(e) => startLayerMove(e, layer)}
+                  onContextMenu={(e) => openLayerContextMenu(e, layer)}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
                     if (
@@ -849,11 +1112,20 @@ export function StudioCanvas({
           {activeTool === 'brush'
             ? 'โหมดพู่กัน: ลากวาดบนกระดานได้เลย กด V เพื่อกลับโหมดเลือก'
             : activeTool === 'select'
-              ? 'ลากย้าย / ขยาย 8 มุม / หมุนด้านบน • ดับเบิลคลิกข้อความเพื่อแก้ • กด Delete ลบ Layer'
+              ? 'คลิกขวาเปิดเมนู • ลากย้าย / ขยาย 8 มุม / หมุนด้านบน • ดับเบิลคลิกข้อความเพื่อแก้ • กด Delete ลบ'
               : `คลิกบนกระดานเพื่อวาง "${activeTool}"`}
         </span>
         <span className="font-mono">{artboard.layers.length} layers</span>
       </div>
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenu.items}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </main>
   );
 }

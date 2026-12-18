@@ -43,6 +43,16 @@ function FlowWebShell() {
     setMode('builder');
   };
 
+  const handleOpenStudio = (pageId: string) => {
+    dispatch({ type: 'SELECT_PAGE', pageId });
+    setMode('studio');
+  };
+
+  const handlePreviewPage = (pageId: string) => {
+    dispatch({ type: 'SELECT_PAGE', pageId });
+    setShowPreview(true);
+  };
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
       <TopBar
@@ -54,7 +64,12 @@ function FlowWebShell() {
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {mode === 'flow' ? (
-          <FlowCanvas onOpenBuilder={handleOpenBuilder} />
+          <FlowCanvas
+            onOpenBuilder={handleOpenBuilder}
+            onOpenStudio={handleOpenStudio}
+            onOpenPreview={handlePreviewPage}
+            onOpenCode={() => setShowCode(true)}
+          />
         ) : mode === 'builder' ? (
           <BuilderView />
         ) : (

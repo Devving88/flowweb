@@ -88,6 +88,7 @@ export function DesignStudioView() {
       <StudioCanvas
         activeTool={activeTool}
         onToolChange={setActiveTool}
+        onOpenMedia={(tab) => setMediaModalTab(tab)}
         brushColor={brushColor}
         brushWidth={brushWidth}
       />

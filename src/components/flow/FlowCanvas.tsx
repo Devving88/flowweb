@@ -8,14 +8,35 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useNodesState,
+  useReactFlow,
   type Connection,
   type Edge,
   type NodeChange,
 } from '@xyflow/react';
-import { Info, Plus, Sparkles, X } from 'lucide-react';
+import {
+  Code2,
+  Copy,
+  Eye,
+  FilePlus2,
+  Home,
+  Info,
+  LayoutGrid,
+  LayoutTemplate,
+  Link2Off,
+  Paintbrush,
+  Plus,
+  Redo2,
+  Sparkles,
+  Trash2,
+  Undo2,
+  Unlink,
+  X,
+} from 'lucide-react';
 import { PAGE_TEMPLATES, type PageTemplateKey } from '../../data/blockCatalog';
+import { getPageFilename } from '../../lib/slug';
 import { useProjectStore } from '../../store/useProjectStore';
 import { extractPageLinkAnchors } from '../../types/schema';
+import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import { PageNodeCard, type FlowPageNode } from './PageNodeCard';
 
 const nodeTypes = {
@@ -24,12 +45,28 @@ const nodeTypes = {
 
 interface FlowCanvasProps {
   onOpenBuilder: (pageId: string) => void;
+  onOpenStudio: (pageId: string) => void;
+  onOpenPreview: (pageId: string) => void;
+  onOpenCode: () => void;
 }
 
-function FlowCanvasInner({ onOpenBuilder }: FlowCanvasProps) {
-  const { project, selectedPage, dispatch } = useProjectStore();
+type FlowMenuState = {
+  x: number;
+  y: number;
+  items: ContextMenuItem[];
+};
+
+function FlowCanvasInner({
+  onOpenBuilder,
+  onOpenStudio,
+  onOpenPreview,
+  onOpenCode,
+}: FlowCanvasProps) {
+  const { project, selectedPage, canUndo, canRedo, dispatch } = useProjectStore();
+  const { screenToFlowPosition, fitView } = useReactFlow();
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
   const [showHint, setShowHint] = useState(true);
+  const [contextMenu, setContextMenu] = useState<FlowMenuState | null>(null);
 
   const targetNameMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -172,18 +209,230 @@ function FlowCanvasInner({ onOpenBuilder }: FlowCanvasProps) {
     [dispatch],
   );
 
-  const handleAddPage = (template: PageTemplateKey) => {
+  const handleAddPage = (template: PageTemplateKey, pos?: { x: number; y: number }) => {
     const count = project.pages.length;
     dispatch({
       type: 'ADD_PAGE',
       template,
-      position: {
+      position: pos ?? {
         x: 100 + (count % 3) * 380,
         y: 80 + Math.floor(count / 3) * 360,
       },
     });
     setShowTemplateMenu(false);
   };
+
+  const handleNodeContextMenu = useCallback(
+    (e: React.MouseEvent, node: FlowPageNode) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const page = project.pages.find((p) => p.id === node.id);
+      if (!page) return;
+      dispatch({ type: 'SELECT_PAGE', pageId: page.id });
+      const filename = getPageFilename(page);
+      const outCount = extractPageLinkAnchors(page).filter((a) => Boolean(a.targetPageId)).length;
+
+      setContextMenu({
+        x: e.clientX,
+        y: e.clientY,
+        items: [
+          { id: 'hdr', header: `${page.name} (${filename})` },
+          {
+            id: 'edit-builder',
+            label: 'แต่งหน้าเว็บ (Section Builder)',
+            icon: <LayoutTemplate className="h-3.5 w-3.5" />,
+            onSelect: () => onOpenBuilder(page.id),
+          },
+          {
+            id: 'edit-studio',
+            label: 'เปิดในสตูดิโออิสระ (Photoshop)',
+            icon: <Paintbrush className="h-3.5 w-3.5" />,
+            onSelect: () => onOpenStudio(page.id),
+          },
+          {
+            id: 'preview-page',
+            label: 'ดูตัวอย่างหน้านี้ (Preview)',
+            icon: <Eye className="h-3.5 w-3.5" />,
+            onSelect: () => onOpenPreview(page.id),
+          },
+          { id: 'div-1', divider: true },
+          {
+            id: 'dup-page',
+            label: 'ทำสำเนาหน้านี้ (Duplicate)',
+            icon: <Copy className="h-3.5 w-3.5" />,
+            onSelect: () => dispatch({ type: 'DUPLICATE_PAGE', pageId: page.id }),
+          },
+          {
+            id: 'copy-filename',
+            label: `คัดลอกชื่อไฟล์ (${filename})`,
+            icon: <Code2 className="h-3.5 w-3.5" />,
+            onSelect: () => {
+              void navigator.clipboard?.writeText(filename);
+            },
+          },
+          {
+            id: 'set-home',
+            label: 'ตั้งเป็นหน้าแรก (index.html)',
+            icon: <Home className="h-3.5 w-3.5" />,
+            disabled: page.isHome,
+            onSelect: () => dispatch({ type: 'SET_HOME_PAGE', pageId: page.id }),
+          },
+          { id: 'div-2', divider: true },
+          {
+            id: 'clear-links',
+            label: `ยกเลิกเส้นเชื่อมขาออก (${outCount})`,
+            icon: <Link2Off className="h-3.5 w-3.5" />,
+            disabled: outCount === 0,
+            onSelect: () => dispatch({ type: 'CLEAR_PAGE_OUTGOING_LINKS', pageId: page.id }),
+          },
+          {
+            id: 'delete-page',
+            label: 'ลบหน้านี้',
+            icon: <Trash2 className="h-3.5 w-3.5" />,
+            shortcut: 'Del',
+            danger: true,
+            disabled: project.pages.length <= 1,
+            onSelect: () => handleDeletePage(page.id),
+          },
+        ],
+      });
+    },
+    [
+      dispatch,
+      handleDeletePage,
+      onOpenBuilder,
+      onOpenPreview,
+      onOpenStudio,
+      project.pages,
+    ],
+  );
+
+  const handleEdgeContextMenu = useCallback(
+    (e: React.MouseEvent, edge: Edge) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const sourceName = targetNameMap[edge.source] ?? 'หน้าต้นทาง';
+      const targetName = targetNameMap[edge.target] ?? 'หน้าปลายทาง';
+      setContextMenu({
+        x: e.clientX,
+        y: e.clientY,
+        items: [
+          { id: 'hdr', header: `เส้นเชื่อม: ${sourceName} → ${targetName}` },
+          {
+            id: 'open-source',
+            label: `เปิดหน้าต้นทาง (${sourceName})`,
+            icon: <LayoutTemplate className="h-3.5 w-3.5" />,
+            onSelect: () => onOpenBuilder(edge.source),
+          },
+          {
+            id: 'open-target',
+            label: `เปิดหน้าปลายทาง (${targetName})`,
+            icon: <LayoutTemplate className="h-3.5 w-3.5" />,
+            onSelect: () => onOpenBuilder(edge.target),
+          },
+          { id: 'div-1', divider: true },
+          {
+            id: 'del-edge',
+            label: 'ลบเส้นเชื่อมนี้',
+            icon: <Unlink className="h-3.5 w-3.5" />,
+            shortcut: 'Del',
+            danger: true,
+            onSelect: () => {
+              if (edge.source && edge.sourceHandle) {
+                dispatch({
+                  type: 'DISCONNECT_LINK',
+                  sourcePageId: edge.source,
+                  handleId: edge.sourceHandle,
+                });
+              }
+            },
+          },
+        ],
+      });
+    },
+    [dispatch, onOpenBuilder, targetNameMap],
+  );
+
+  const handlePaneContextMenu = useCallback(
+    (e: MouseEvent | React.MouseEvent) => {
+      e.preventDefault();
+      const flowPos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      const roundedPos = { x: Math.round(flowPos.x), y: Math.round(flowPos.y) };
+
+      setContextMenu({
+        x: e.clientX,
+        y: e.clientY,
+        items: [
+          { id: 'hdr-add', header: 'เพิ่มหน้าเว็บใหม่ตรงนี้' },
+          ...PAGE_TEMPLATES.map((tpl) => ({
+            id: `add-${tpl.key}`,
+            label: `เพิ่ม ${tpl.label}`,
+            icon: <FilePlus2 className="h-3.5 w-3.5" />,
+            onSelect: () => handleAddPage(tpl.key, roundedPos),
+          })),
+          { id: 'div-1', divider: true },
+          {
+            id: 'auto-layout',
+            label: 'จัดเรียงหน้าอัตโนมัติ (Auto Layout)',
+            icon: <LayoutGrid className="h-3.5 w-3.5" />,
+            onSelect: () => {
+              dispatch({ type: 'AUTO_LAYOUT_PAGES' });
+              window.setTimeout(() => void fitView({ padding: 0.2 }), 60);
+            },
+          },
+          {
+            id: 'fit-view',
+            label: 'จัดมุมมองให้พอดีหน้าจอ (Fit View)',
+            icon: <Sparkles className="h-3.5 w-3.5" />,
+            onSelect: () => void fitView({ padding: 0.2 }),
+          },
+          { id: 'div-2', divider: true },
+          {
+            id: 'undo',
+            label: 'ย้อนกลับ (Undo)',
+            icon: <Undo2 className="h-3.5 w-3.5" />,
+            shortcut: 'Ctrl+Z',
+            disabled: !canUndo,
+            onSelect: () => dispatch({ type: 'UNDO' }),
+          },
+          {
+            id: 'redo',
+            label: 'ทำซ้ำ (Redo)',
+            icon: <Redo2 className="h-3.5 w-3.5" />,
+            shortcut: 'Ctrl+Y',
+            disabled: !canRedo,
+            onSelect: () => dispatch({ type: 'REDO' }),
+          },
+          { id: 'div-3', divider: true },
+          {
+            id: 'preview',
+            label: 'เปิด Preview ทั้งเว็บ',
+            icon: <Eye className="h-3.5 w-3.5" />,
+            onSelect: () => {
+              if (selectedPage) onOpenPreview(selectedPage.id);
+            },
+          },
+          {
+            id: 'export-code',
+            label: 'ดูโค้ด HTML/CSS & Export ZIP',
+            icon: <Code2 className="h-3.5 w-3.5" />,
+            onSelect: onOpenCode,
+          },
+        ],
+      });
+    },
+    [
+      canRedo,
+      canUndo,
+      dispatch,
+      fitView,
+      onOpenCode,
+      onOpenPreview,
+      screenToFlowPosition,
+      selectedPage,
+      project.pages.length,
+    ],
+  );
 
   return (
     <div className="relative h-full w-full bg-slate-100">
@@ -196,6 +445,10 @@ function FlowCanvasInner({ onOpenBuilder }: FlowCanvasProps) {
         onEdgesDelete={handleEdgesDelete}
         onNodeClick={(_, node) => dispatch({ type: 'SELECT_PAGE', pageId: node.id })}
         onNodeDoubleClick={(_, node) => onOpenBuilder(node.id)}
+        onNodeContextMenu={handleNodeContextMenu}
+        onEdgeContextMenu={handleEdgeContextMenu}
+        onPaneContextMenu={handlePaneContextMenu}
+        onPaneClick={() => setContextMenu(null)}
         fitView
         fitViewOptions={{ padding: 0.2 }}
         minZoom={0.25}
@@ -273,14 +526,23 @@ function FlowCanvasInner({ onOpenBuilder }: FlowCanvasProps) {
           </button>
         </div>
       )}
+
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenu.items}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </div>
   );
 }
 
-export function FlowCanvas({ onOpenBuilder }: FlowCanvasProps) {
+export function FlowCanvas(props: FlowCanvasProps) {
   return (
     <ReactFlowProvider>
-      <FlowCanvasInner onOpenBuilder={onOpenBuilder} />
+      <FlowCanvasInner {...props} />
     </ReactFlowProvider>
   );
 }
