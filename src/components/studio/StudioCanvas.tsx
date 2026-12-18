@@ -18,6 +18,7 @@ import {
   EyeOff,
   Grid3x3,
   Image as ImageIcon,
+  LayoutTemplate,
   Lock,
   Magnet,
   Maximize2,
@@ -65,6 +66,7 @@ interface StudioCanvasProps {
   onToolChange: (tool: StudioTool) => void;
   onOpenMedia: (tab: 'upload' | 'url' | 'stickers') => void;
   onOpenQuickTransform: (targetLayer?: CanvasLayer) => void;
+  onOpenBuilder?: () => void;
   brushColor: string;
   brushWidth: number;
   externalReplayKey?: number;
@@ -107,6 +109,7 @@ export function StudioCanvas({
   onToolChange,
   onOpenMedia,
   onOpenQuickTransform,
+  onOpenBuilder,
   brushColor,
   brushWidth,
   externalReplayKey = 0,
@@ -863,6 +866,17 @@ export function StudioCanvas({
             {artboard.enabled ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             {artboard.enabled ? 'Export เปิดอยู่' : 'ซ่อนจากเว็บ'}
           </button>
+          {onOpenBuilder && (
+            <button
+              type="button"
+              onClick={onOpenBuilder}
+              title="ดู Artboard นี้ซ้อนอยู่จริงในหน้าแต่งหน้าเว็บ"
+              className="flex items-center gap-1.5 rounded-lg border border-indigo-400/40 bg-indigo-500/20 px-2.5 py-1.5 text-xs font-bold text-indigo-200 transition hover:bg-indigo-600 hover:text-white"
+            >
+              <LayoutTemplate className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">ดูในหน้าเว็บ</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1">

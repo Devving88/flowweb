@@ -96,9 +96,9 @@ function FlowWebShell() {
             onOpenCode={() => setShowCode(true)}
           />
         ) : mode === 'builder' ? (
-          <BuilderView />
+          <BuilderView onOpenStudio={() => setMode('studio')} />
         ) : (
-          <DesignStudioView />
+          <DesignStudioView onOpenBuilder={() => setMode('builder')} />
         )}
       </div>
 

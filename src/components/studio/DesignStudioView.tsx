@@ -7,7 +7,11 @@ import { StudioCanvas } from './StudioCanvas';
 import { StudioRightPanel } from './StudioRightPanel';
 import { StudioToolbar, type StudioTool } from './StudioToolbar';
 
-export function DesignStudioView() {
+interface DesignStudioViewProps {
+  onOpenBuilder?: () => void;
+}
+
+export function DesignStudioView({ onOpenBuilder }: DesignStudioViewProps) {
   const { project, selectedPage, selectedLayer, selectedLayerIds, dispatch } = useProjectStore();
   const [activeTool, setActiveTool] = useState<StudioTool>('select');
   const [brushColor, setBrushColor] = useState('#4f46e5');
@@ -185,6 +189,7 @@ export function DesignStudioView() {
         onToolChange={handleSelectTool}
         onOpenMedia={(tab) => setMediaModalTab(tab)}
         onOpenQuickTransform={openQuickTransform}
+        onOpenBuilder={onOpenBuilder}
         brushColor={brushColor}
         brushWidth={brushWidth}
         externalReplayKey={replayKey}
