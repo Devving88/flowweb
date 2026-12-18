@@ -359,6 +359,9 @@ function FlowCanvasInner({
   const handleNodesChange = useCallback(
     (changes: NodeChange<FlowAnyNode>[]) => {
       onNodesChange(changes);
+      const pageMoves: Array<{ pageId: string; position: { x: number; y: number } }> = [];
+      const noteMoves: Array<{ noteId: string; position: { x: number; y: number } }> = [];
+
       for (const change of changes) {
         if (change.type === 'position') {
           if (change.position) {
@@ -372,24 +375,18 @@ function FlowCanvasInner({
             if (finalPos) {
               const isNote = (project.notes ?? []).some((n) => n.id === change.id);
               if (isNote) {
-                dispatch({
-                  type: 'UPDATE_NOTE',
-                  noteId: change.id,
-                  patch: { position: finalPos },
-                  recordHistory: true,
-                });
+                noteMoves.push({ noteId: change.id, position: finalPos });
               } else {
-                dispatch({
-                  type: 'MOVE_PAGE',
-                  pageId: change.id,
-                  position: finalPos,
-                  recordHistory: true,
-                });
+                pageMoves.push({ pageId: change.id, position: finalPos });
               }
               delete lastDragPosRef.current[change.id];
             }
           }
         }
+      }
+
+      if (pageMoves.length > 0 || noteMoves.length > 0) {
+        dispatch({ type: 'MOVE_FLOW_ITEMS', pageMoves, noteMoves });
       }
     },
     [dispatch, onNodesChange, project.notes],
@@ -458,6 +455,37 @@ function FlowCanvasInner({
       }
     },
     [dispatch],
+  );
+
+  const handleNodesDelete = useCallback(
+    (deletedNodes: FlowAnyNode[]) => {
+      const noteIds = deletedNodes
+        .filter((n) => n.type === 'stickyNote')
+        .map((n) => n.id);
+      const pageIds = deletedNodes
+        .filter((n) => n.type === 'pageNode')
+        .map((n) => n.id);
+
+      if (noteIds.length > 0) {
+        dispatch({ type: 'DELETE_NOTES', noteIds });
+      }
+
+      if (pageIds.length > 0) {
+        const remainingCount = project.pages.length - pageIds.length;
+        const allowedPageIds = remainingCount >= 1 ? pageIds : pageIds.slice(0, project.pages.length - 1);
+        for (const pid of allowedPageIds) {
+          dispatch({ type: 'DELETE_PAGE', pageId: pid });
+        }
+        // Re-sync nodes immediately if React Flow hid the last remaining page
+        if (remainingCount < 1) {
+          setNodes((prev) => {
+            const selectedIds = new Set(prev.filter((n) => n.selected).map((n) => n.id));
+            return derivedNodes.map((n) => (selectedIds.has(n.id) ? { ...n, selected: true } : n));
+          });
+        }
+      }
+    },
+    [derivedNodes, dispatch, project.pages.length, setNodes],
   );
 
   const handleEdgesDelete = useCallback(
@@ -767,6 +795,7 @@ function FlowCanvasInner({
         onConnect={handleConnect}
         onReconnect={handleReconnect}
         edgesReconnectable
+        onNodesDelete={handleNodesDelete}
         onEdgesDelete={handleEdgesDelete}
         onNodeClick={(_, node) => dispatch({ type: 'SELECT_PAGE', pageId: node.id })}
         onNodeDoubleClick={(_, node) => onOpenBuilder(node.id)}

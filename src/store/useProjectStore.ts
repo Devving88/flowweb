@@ -74,6 +74,12 @@ type Action =
   | { type: 'UPDATE_NOTE'; noteId: string; patch: Partial<Pick<FlowStickyNote, 'text' | 'color' | 'position' | 'votes'>>; recordHistory?: boolean }
   | { type: 'DELETE_NOTE'; noteId: string }
   | { type: 'DELETE_PAGE'; pageId: string }
+  | { type: 'DELETE_NOTES'; noteIds: string[] }
+  | {
+      type: 'MOVE_FLOW_ITEMS';
+      pageMoves: Array<{ pageId: string; position: PagePosition }>;
+      noteMoves: Array<{ noteId: string; position: PagePosition }>;
+    }
   | { type: 'UPDATE_PAGE'; pageId: string; patch: Partial<Pick<PageData, 'name' | 'slug' | 'description'>> }
   | { type: 'SET_HOME_PAGE'; pageId: string }
   | { type: 'MOVE_PAGE'; pageId: string; position: PagePosition; recordHistory?: boolean }
@@ -705,8 +711,8 @@ function reducer(state: StoreState, action: Action): StoreState {
       const pages = state.project.pages.map((p, idx) => ({
         ...p,
         position: {
-          x: 60 + (idx % cols) * 380,
-          y: 60 + Math.floor(idx / cols) * 380,
+          x: 60 + (idx % cols) * 430,
+          y: 60 + Math.floor(idx / cols) * 560,
         },
       }));
       return pushHistory(state, { ...state.project, pages });
@@ -795,6 +801,36 @@ function reducer(state: StoreState, action: Action): StoreState {
         return { ...state, project: stamp({ ...state.project, notes }) };
       }
       return pushHistory(state, { ...state.project, notes });
+    }
+
+    case 'DELETE_NOTES': {
+      const idSet = new Set(action.noteIds);
+      if (idSet.size === 0) return state;
+      const notes = (state.project.notes ?? []).filter((n) => !idSet.has(n.id));
+      if (notes.length === (state.project.notes ?? []).length) return state;
+      return pushHistory(state, { ...state.project, notes });
+    }
+
+    case 'MOVE_FLOW_ITEMS': {
+      const pageMap = new Map(action.pageMoves.map((m) => [m.pageId, m.position]));
+      const noteMap = new Map(action.noteMoves.map((m) => [m.noteId, m.position]));
+      let changed = false;
+
+      const pages = state.project.pages.map((p) => {
+        const nextPos = pageMap.get(p.id);
+        if (!nextPos || (p.position.x === nextPos.x && p.position.y === nextPos.y)) return p;
+        changed = true;
+        return { ...p, position: nextPos };
+      });
+      const notes = (state.project.notes ?? []).map((n) => {
+        const nextPos = noteMap.get(n.id);
+        if (!nextPos || (n.position.x === nextPos.x && n.position.y === nextPos.y)) return n;
+        changed = true;
+        return { ...n, position: nextPos };
+      });
+
+      if (!changed) return state;
+      return pushHistory(state, { ...state.project, pages, notes });
     }
 
     case 'DELETE_NOTE': {

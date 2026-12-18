@@ -147,7 +147,11 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
   };
 
   const handleOfflineGenerate = () => {
-    if (!prompt.trim()) return;
+    if (!prompt.trim()) {
+      setErrorMsg('กรุณาพิมพ์รายละเอียดเว็บไซต์ที่ต้องการก่อนกดสร้างครับ');
+      return;
+    }
+    setErrorMsg(null);
     const generated = generateProjectFromPrompt(prompt, pageCount);
     onGenerate(generated);
     onClose();

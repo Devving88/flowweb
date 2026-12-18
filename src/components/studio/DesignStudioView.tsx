@@ -135,19 +135,28 @@ export function DesignStudioView({ onOpenBuilder }: DesignStudioViewProps) {
       } else if (
         ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key) &&
         selectedPage &&
-        selectedLayer &&
-        !selectedLayer.locked
+        (selectedLayerIds.length > 0 || (selectedLayer && !selectedLayer.locked))
       ) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
         const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0;
-        dispatch({
-          type: 'UPDATE_LAYER',
-          pageId: selectedPage.id,
-          layerId: selectedLayer.id,
-          patch: { x: selectedLayer.x + dx, y: selectedLayer.y + dy },
-        });
+        if (selectedLayerIds.length > 1) {
+          dispatch({
+            type: 'MOVE_LAYERS',
+            pageId: selectedPage.id,
+            layerIds: selectedLayerIds,
+            dx,
+            dy,
+          });
+        } else if (selectedLayer && !selectedLayer.locked) {
+          dispatch({
+            type: 'UPDATE_LAYER',
+            pageId: selectedPage.id,
+            layerId: selectedLayer.id,
+            patch: { x: selectedLayer.x + dx, y: selectedLayer.y + dy },
+          });
+        }
       }
     };
 

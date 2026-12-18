@@ -102,6 +102,9 @@ export function SectionCanvas({ onOpenStudio }: SectionCanvasProps) {
       .fw-canvas-slot.is-selected {
         outline: 2px solid #4f46e5;
       }
+      .fw-artboard-slot {
+        isolation: isolate;
+      }
       .fw-artboard-slot:hover {
         outline: 3px solid rgba(168, 85, 247, 0.85);
       }
@@ -229,11 +232,12 @@ export function SectionCanvas({ onOpenStudio }: SectionCanvasProps) {
             >
               <Paintbrush className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">สตูดิโออิสระ</span>
-              {selectedPage.canvas?.enabled && selectedPage.canvas.layers.length > 0 && (
-                <span className="rounded bg-white/20 px-1 font-mono text-[10px]">
-                  {selectedPage.canvas.layers.length}
-                </span>
-              )}
+              {selectedPage.canvas?.enabled &&
+                selectedPage.canvas.layers.some((l) => l.visible) && (
+                  <span className="rounded bg-white/20 px-1 font-mono text-[10px]">
+                    {selectedPage.canvas.layers.filter((l) => l.visible).length}
+                  </span>
+                )}
             </button>
           )}
           {selectedSection && selectedIndex !== -1 ? (

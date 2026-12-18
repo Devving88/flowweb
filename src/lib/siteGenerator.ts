@@ -221,7 +221,7 @@ export function generateProjectFromPrompt(prompt: string, requestedPages = 4): P
       isHome: d.isHome,
       position: {
         x: 60 + (idx % cols) * 440,
-        y: 60 + Math.floor(idx / cols) * 420,
+        y: 60 + Math.floor(idx / cols) * 560,
       },
       sections,
       canvas: d.isHome ? createStarterArtboard(bp.artboardTemplate, servicesId) : undefined,
@@ -594,7 +594,7 @@ export function parseAiSiteJson(raw: string): ProjectSchema {
       isHome: entry.isHome,
       position: {
         x: 60 + (idx % cols) * 440,
-        y: 60 + Math.floor(idx / cols) * 420,
+        y: 60 + Math.floor(idx / cols) * 560,
       },
       sections,
     };

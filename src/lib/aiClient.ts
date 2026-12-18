@@ -180,7 +180,7 @@ export async function generateProjectWithDirectAi(
 
     return parseAiSiteJson(rawResponse);
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if ((err as { name?: string } | null)?.name === 'AbortError') {
       if (didTimeout()) {
         throw new Error(
           'AI ใช้เวลาตอบนานเกินไป (45 วินาที) กรุณาลองกดใหม่อีกครั้ง หรือสลับไปใช้แท็บ Prompt Bridge / ออฟไลน์',
