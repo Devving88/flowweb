@@ -2,9 +2,12 @@ import type {
   CanvasArtboard,
   CanvasLayer,
   LayerAnimation,
+  LayerEntrance,
   LayerFilters,
+  LayerHoverEffect,
   LayerMask,
   LayerShadow,
+  TextShadowPreset,
 } from '../types/schema';
 import { sanitizeCssColor } from './slug';
 
@@ -30,6 +33,30 @@ export function buildClipPathCss(mask?: LayerMask): string {
 export function getAnimationClass(animation?: LayerAnimation): string {
   if (!animation || animation === 'none') return '';
   return `fw-anim-${animation}`;
+}
+
+export function getEntranceClass(entrance?: LayerEntrance): string {
+  if (!entrance || entrance === 'none') return '';
+  return `fw-enter-${entrance}`;
+}
+
+export function getHoverClass(hover?: LayerHoverEffect): string {
+  if (!hover || hover === 'none') return '';
+  return `fw-hover-${hover}`;
+}
+
+export function buildTextShadowCss(preset?: TextShadowPreset, accent = '#4f46e5'): string {
+  const safeAccent = sanitizeCssColor(accent, '#4f46e5');
+  switch (preset) {
+    case 'soft':
+      return '0 4px 16px rgba(15, 23, 42, 0.28)';
+    case 'pop3d':
+      return '1px 1px 0 rgba(15,23,42,0.18), 2px 2px 0 rgba(15,23,42,0.16), 3px 3px 0 rgba(15,23,42,0.14), 4px 4px 0 rgba(15,23,42,0.12), 5px 7px 14px rgba(15,23,42,0.22)';
+    case 'neon':
+      return `0 0 8px ${safeAccent}, 0 0 18px ${safeAccent}, 0 0 36px ${safeAccent}`;
+    default:
+      return 'none';
+  }
 }
 
 export function buildFilterCss(filters?: Partial<LayerFilters>): string {
@@ -101,9 +128,20 @@ export function buildSvgPathD(points: Array<{ x: number; y: number }>): string {
   return d;
 }
 
-export function buildTransformCss(layer: Pick<CanvasLayer, 'rotation' | 'flipX' | 'flipY'>): string {
+export function buildTransformCss(
+  layer: Pick<
+    CanvasLayer,
+    'rotation' | 'rotateX' | 'rotateY' | 'perspective' | 'translateZ' | 'skewX' | 'skewY' | 'flipX' | 'flipY'
+  >,
+): string {
   const parts: string[] = [];
+  if (layer.perspective && layer.perspective > 0) parts.push(`perspective(${layer.perspective}px)`);
+  if (layer.translateZ) parts.push(`translateZ(${layer.translateZ}px)`);
+  if (layer.rotateX) parts.push(`rotateX(${layer.rotateX}deg)`);
+  if (layer.rotateY) parts.push(`rotateY(${layer.rotateY}deg)`);
   if (layer.rotation) parts.push(`rotate(${layer.rotation}deg)`);
+  if (layer.skewX) parts.push(`skewX(${layer.skewX}deg)`);
+  if (layer.skewY) parts.push(`skewY(${layer.skewY}deg)`);
   if (layer.flipX) parts.push('scaleX(-1)');
   if (layer.flipY) parts.push('scaleY(-1)');
   return parts.length > 0 ? parts.join(' ') : 'none';

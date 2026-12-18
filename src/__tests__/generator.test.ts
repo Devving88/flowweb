@@ -303,4 +303,42 @@ describe('HTML5 + CSS3 generator', () => {
     const html = generatePageHtml(project.pages[0], project, { mode: 'export' });
     expect(html).toContain('transform:rotate(15deg) scaleX(-1) scaleY(-1)');
   });
+
+  it('exports 3D transforms, glassmorphism, text-shadow, entrance timing, and hover effects', async () => {
+    const { createEmptyArtboard, createCanvasLayer } = await import('../data/canvasCatalog');
+    const project = createStarterProject();
+    const home = project.pages[0];
+    const artboard = createEmptyArtboard();
+    artboard.layers.push(
+      createCanvasLayer('text', {
+        name: '3D Neon Title',
+        text: 'Hello 3D',
+        perspective: 900,
+        rotateX: 12,
+        rotateY: -18,
+        skewX: 4,
+        backdropBlur: 12,
+        textShadow: 'neon',
+        entrance: 'flip-in-y',
+        animDuration: 0.9,
+        animDelay: 200,
+        hoverEffect: 'tilt',
+      }),
+    );
+    home.canvas = artboard;
+
+    const html = generatePageHtml(home, project, { mode: 'export' });
+    const css = generateStylesCss(project.theme);
+
+    expect(html).toContain('perspective(900px) rotateX(12deg) rotateY(-18deg) skewX(4deg)');
+    expect(html).toContain('backdrop-filter:blur(12px)');
+    expect(html).toContain('text-shadow:');
+    expect(html).toContain('fw-enter-flip-in-y');
+    expect(html).toContain('fw-hover-tilt');
+    expect(html).toContain('animation-duration:0.9s');
+    expect(html).toContain('animation-delay:200ms');
+    expect(css).toContain('@keyframes fw-flip3d');
+    expect(css).toContain('@keyframes fw-enter-flip-in-y');
+    expect(css).toContain('prefers-reduced-motion');
+  });
 });

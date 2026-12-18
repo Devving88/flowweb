@@ -5,10 +5,56 @@ import type {
   CanvasLayer,
   CanvasLayerType,
   LayerAnimation,
+  LayerEntrance,
   LayerFilters,
+  LayerHoverEffect,
   LayerMask,
   LayerShadow,
+  TextShadowPreset,
 } from '../types/schema';
+
+export const TRANSFORM_3D_PRESETS: Array<{
+  id: string;
+  label: string;
+  patch: Pick<CanvasLayer, 'perspective' | 'rotateX' | 'rotateY' | 'translateZ' | 'skewX' | 'skewY'>;
+}> = [
+  { id: 'flat', label: 'ปกติ', patch: { perspective: 0, rotateX: 0, rotateY: 0, translateZ: 0, skewX: 0, skewY: 0 } },
+  { id: 'tilt-l', label: 'เอียงซ้าย 3D', patch: { perspective: 900, rotateX: 4, rotateY: -22, translateZ: 20, skewX: 0, skewY: 0 } },
+  { id: 'tilt-r', label: 'เอียงขวา 3D', patch: { perspective: 900, rotateX: 4, rotateY: 22, translateZ: 20, skewX: 0, skewY: 0 } },
+  { id: 'float3d', label: 'การ์ดลอย 3D', patch: { perspective: 900, rotateX: 16, rotateY: -12, translateZ: 30, skewX: 0, skewY: 0 } },
+  { id: 'iso', label: 'Isometric', patch: { perspective: 1000, rotateX: 35, rotateY: -28, translateZ: 0, skewX: 0, skewY: 0 } },
+  { id: 'top', label: 'Perspective Top', patch: { perspective: 700, rotateX: 28, rotateY: 0, translateZ: 0, skewX: 0, skewY: 0 } },
+];
+
+export const ENTRANCE_OPTIONS: Array<{ value: LayerEntrance; label: string }> = [
+  { value: 'none', label: 'ไม่มี (แสดงทันที)' },
+  { value: 'fade-in', label: 'Fade In (ค่อย ๆ ปรากฏ)' },
+  { value: 'slide-up', label: 'Slide Up (เลื่อนขึ้น)' },
+  { value: 'slide-down', label: 'Slide Down (เลื่อนลง)' },
+  { value: 'slide-left', label: 'Slide Left (เลื่อนจากขวา)' },
+  { value: 'slide-right', label: 'Slide Right (เลื่อนจากซ้าย)' },
+  { value: 'zoom-in', label: 'Zoom In (ซูมเข้า)' },
+  { value: 'flip-in-x', label: 'Flip In X (พลิก 3D แนวนอน)' },
+  { value: 'flip-in-y', label: 'Flip In Y (พลิก 3D แนวตั้ง)' },
+  { value: 'bounce-in', label: 'Bounce In (เด้งเข้า)' },
+  { value: 'blur-in', label: 'Blur In (ชัดจากเบลอ)' },
+];
+
+export const HOVER_OPTIONS: Array<{ value: LayerHoverEffect; label: string }> = [
+  { value: 'none', label: 'ไม่มี' },
+  { value: 'lift', label: 'Lift (ลอยขึ้น)' },
+  { value: 'scale', label: 'Scale (ขยายเมื่อชี้)' },
+  { value: 'tilt', label: '3D Tilt (เอียง 3D เมื่อชี้)' },
+  { value: 'glow', label: 'Glow (เรืองแสง)' },
+  { value: 'rotate', label: 'Rotate (หมุนเบา ๆ)' },
+];
+
+export const TEXT_SHADOW_OPTIONS: Array<{ value: TextShadowPreset; label: string }> = [
+  { value: 'none', label: 'ไม่มี' },
+  { value: 'soft', label: 'เงาฟุ้ง (Soft)' },
+  { value: 'pop3d', label: 'ตัวอักษรนูน 3D (Pop 3D)' },
+  { value: 'neon', label: 'เรืองแสงนีออน (Neon Glow)' },
+];
 
 export const MASK_OPTIONS: Array<{ value: LayerMask; label: string }> = [
   { value: 'none', label: 'ปกติ (ไม่ตัดขอบ)' },
@@ -27,6 +73,10 @@ export const ANIMATION_OPTIONS: Array<{ value: LayerAnimation; label: string }> 
   { value: 'spin', label: 'หมุนช้า ๆ (Spin)' },
   { value: 'bounce', label: 'เด้งดึ๋ง (Bounce)' },
   { value: 'wiggle', label: 'ส่ายไปมา (Wiggle)' },
+  { value: 'flip3d', label: 'หมุนพลิก 3D (Flip 3D)' },
+  { value: 'tilt3d', label: 'เอียง 3D ส่ายไปมา (Tilt 3D)' },
+  { value: 'glow', label: 'เรืองแสงเป็นจังหวะ (Glow)' },
+  { value: 'shimmer', label: 'วาวแสง (Shimmer)' },
 ];
 
 export const STICKER_PACKS: Array<{ category: string; items: Array<{ emoji: string; name: string }> }> = [

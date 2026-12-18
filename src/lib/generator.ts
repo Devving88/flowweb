@@ -24,8 +24,11 @@ import {
   buildLayerPercentBox,
   buildShadowCss,
   buildSvgPathD,
+  buildTextShadowCss,
   buildTransformCss,
   getAnimationClass,
+  getEntranceClass,
+  getHoverClass,
 } from './canvasCss';
 import {
   escapeHtml,
@@ -662,6 +665,76 @@ a {
 .fw-anim-bounce { animation: fw-bounce 1.8s ease-in-out infinite; }
 .fw-anim-wiggle { animation: fw-wiggle 1.8s ease-in-out infinite; }
 
+@keyframes fw-flip3d {
+  0% { transform: perspective(800px) rotateY(0deg); }
+  100% { transform: perspective(800px) rotateY(360deg); }
+}
+@keyframes fw-tilt3d {
+  0%, 100% { transform: perspective(800px) rotateX(6deg) rotateY(-12deg); }
+  50% { transform: perspective(800px) rotateX(-6deg) rotateY(12deg); }
+}
+@keyframes fw-glow {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(99, 102, 241, 0.35)); }
+  50% { filter: drop-shadow(0 0 22px rgba(6, 182, 212, 0.85)); }
+}
+@keyframes fw-shimmer {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+.fw-anim-flip3d { animation: fw-flip3d 5s linear infinite; transform-style: preserve-3d; }
+.fw-anim-tilt3d { animation: fw-tilt3d 4s ease-in-out infinite; transform-style: preserve-3d; }
+.fw-anim-glow { animation: fw-glow 2.4s ease-in-out infinite; }
+.fw-anim-shimmer { animation: fw-shimmer 2.2s ease-in-out infinite; }
+
+/* Canva / PowerPoint Entrance Animations */
+@keyframes fw-enter-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fw-enter-slide-up { from { opacity: 0; translate: 0 36px; } to { opacity: 1; translate: 0 0; } }
+@keyframes fw-enter-slide-down { from { opacity: 0; translate: 0 -36px; } to { opacity: 1; translate: 0 0; } }
+@keyframes fw-enter-slide-left { from { opacity: 0; translate: 48px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes fw-enter-slide-right { from { opacity: 0; translate: -48px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes fw-enter-zoom-in { from { opacity: 0; scale: 0.68; } to { opacity: 1; scale: 1; } }
+@keyframes fw-enter-flip-in-x { from { opacity: 0; transform: perspective(800px) rotateX(75deg); } to { opacity: 1; transform: perspective(800px) rotateX(0deg); } }
+@keyframes fw-enter-flip-in-y { from { opacity: 0; transform: perspective(800px) rotateY(75deg); } to { opacity: 1; transform: perspective(800px) rotateY(0deg); } }
+@keyframes fw-enter-bounce-in {
+  0% { opacity: 0; scale: 0.5; }
+  60% { opacity: 1; scale: 1.08; }
+  80% { scale: 0.96; }
+  100% { opacity: 1; scale: 1; }
+}
+@keyframes fw-enter-blur-in { from { opacity: 0; filter: blur(14px); } to { opacity: 1; filter: blur(0); } }
+
+.fw-enter-fade-in { animation-name: fw-enter-fade-in; animation-fill-mode: both; animation-timing-function: ease-out; }
+.fw-enter-slide-up { animation-name: fw-enter-slide-up; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.fw-enter-slide-down { animation-name: fw-enter-slide-down; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.fw-enter-slide-left { animation-name: fw-enter-slide-left; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.fw-enter-slide-right { animation-name: fw-enter-slide-right; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.fw-enter-zoom-in { animation-name: fw-enter-zoom-in; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.fw-enter-flip-in-x { animation-name: fw-enter-flip-in-x; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.fw-enter-flip-in-y { animation-name: fw-enter-flip-in-y; animation-fill-mode: both; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.fw-enter-bounce-in { animation-name: fw-enter-bounce-in; animation-fill-mode: both; animation-timing-function: ease-out; }
+.fw-enter-blur-in { animation-name: fw-enter-blur-in; animation-fill-mode: both; animation-timing-function: ease-out; }
+
+/* Interactive Hover Effects */
+.fw-hover-lift,
+.fw-hover-scale,
+.fw-hover-tilt,
+.fw-hover-glow,
+.fw-hover-rotate {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), translate 0.28s ease, scale 0.28s ease, box-shadow 0.28s ease, filter 0.28s ease;
+}
+.fw-hover-lift:hover { translate: 0 -10px; box-shadow: 0 22px 36px -14px rgba(15, 23, 42, 0.3); }
+.fw-hover-scale:hover { scale: 1.07; }
+.fw-hover-tilt:hover { transform: perspective(800px) rotateX(8deg) rotateY(-10deg) translateZ(16px); }
+.fw-hover-glow:hover { filter: drop-shadow(0 0 18px rgba(99, 102, 241, 0.78)); }
+.fw-hover-rotate:hover { rotate: 6deg; }
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="fw-anim-"],
+  [class*="fw-enter-"] {
+    animation: none !important;
+  }
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 900px) {
   .fw-grid-3 {
@@ -1040,6 +1113,9 @@ function renderCanvasLayer(
 
   const clipPath = buildClipPathCss(layer.mask);
   const animClass = getAnimationClass(layer.animation);
+  const enterClass = getEntranceClass(layer.entrance);
+  const hoverClass = getHoverClass(layer.hoverEffect);
+  const textShadow = buildTextShadowCss(layer.textShadow, layer.fill);
 
   const baseStyles: string[] = [
     `left:${box.left}`,
@@ -1052,6 +1128,18 @@ function renderCanvasLayer(
     `filter:${filter}`,
     `border-radius:${radius}`,
   ];
+
+  if (layer.backdropBlur && layer.backdropBlur > 0) {
+    baseStyles.push(`backdrop-filter:blur(${layer.backdropBlur}px)`);
+    baseStyles.push(`-webkit-backdrop-filter:blur(${layer.backdropBlur}px)`);
+  }
+
+  if (enterClass) {
+    const dur = Math.min(4, Math.max(0.15, layer.animDuration ?? 0.7));
+    const delay = Math.min(5000, Math.max(0, layer.animDelay ?? 0));
+    baseStyles.push(`animation-duration:${dur}s`);
+    if (delay > 0) baseStyles.push(`animation-delay:${delay}ms`);
+  }
 
   if (clipPath !== 'none') {
     baseStyles.push(`clip-path:${clipPath}`);
@@ -1075,8 +1163,12 @@ function renderCanvasLayer(
       ? ` data-fw-page-id="${escapeHtml(targetPage.id)}"`
       : '';
 
+  const motionClasses = [enterClass, enterClass ? '' : animClass, hoverClass]
+    .filter(Boolean)
+    .join(' ');
+
   const wrapIfLinked = (innerHtml: string, extraClass = '') => {
-    const classes = [extraClass, animClass].filter(Boolean).join(' ');
+    const classes = [extraClass, motionClasses].filter(Boolean).join(' ');
     if (layer.type === 'button') {
       return `<a class="fw-layer fw-layer-button ${classes}" href="${escapeHtml(href || '#')}"${dataAttr} style="${escapeHtml(baseStyles.join(';'))}">${innerHtml}</a>`;
     }
@@ -1099,6 +1191,7 @@ function renderCanvasLayer(
         `letter-spacing:${layer.letterSpacing}px`,
         `text-align:${layer.textAlign}`,
       );
+      if (textShadow !== 'none') baseStyles.push(`text-shadow:${textShadow}`);
       return wrapIfLinked(escapeHtml(layer.text), 'fw-layer-text');
     }
     case 'button': {
@@ -1112,6 +1205,7 @@ function renderCanvasLayer(
         `letter-spacing:${layer.letterSpacing}px`,
         `text-align:${layer.textAlign}`,
       );
+      if (textShadow !== 'none') baseStyles.push(`text-shadow:${textShadow}`);
       return wrapIfLinked(escapeHtml(layer.text || 'ปุ่มกด'));
     }
     case 'image': {
@@ -1141,7 +1235,7 @@ function renderCanvasLayer(
       if (!d) return '';
       const strokeW = Math.max(1, layer.strokeWidth || 4);
       const svg = `<svg viewBox="0 0 ${Math.max(1, layer.width)} ${Math.max(1, layer.height)}" style="width:100%;height:100%;overflow:visible;" preserveAspectRatio="none"><path d="${escapeHtml(d)}" fill="none" stroke="${escapeHtml(sanitizeCssColor(layer.strokeColor, '#4f46e5'))}" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
-      return `<div class="fw-layer ${animClass}" style="${escapeHtml(baseStyles.join(';'))}">${svg}</div>`;
+      return `<div class="fw-layer ${motionClasses}" style="${escapeHtml(baseStyles.join(';'))}">${svg}</div>`;
     }
     case 'rect':
     case 'circle':

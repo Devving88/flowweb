@@ -40,8 +40,12 @@ import {
   ANIMATION_OPTIONS,
   BLEND_MODES,
   DEFAULT_FILTERS,
+  ENTRANCE_OPTIONS,
   FILTER_PRESETS,
+  HOVER_OPTIONS,
   MASK_OPTIONS,
+  TEXT_SHADOW_OPTIONS,
+  TRANSFORM_3D_PRESETS,
 } from '../../data/canvasCatalog';
 import { FONT_OPTIONS } from '../../data/themePresets';
 import { useProjectStore } from '../../store/useProjectStore';
@@ -50,7 +54,10 @@ import type {
   CanvasLayer,
   CanvasLayerType,
   LayerAnimation,
+  LayerEntrance,
+  LayerHoverEffect,
   LayerMask,
+  TextShadowPreset,
 } from '../../types/schema';
 import { readMediaFileToLayer } from './MediaLibraryModal';
 
@@ -203,8 +210,14 @@ export function StudioRightPanel() {
     }
     const filter = buildFilterCss(layer.filters);
     if (filter !== 'none') lines.push(`filter: ${filter};`);
+    if (layer.backdropBlur && layer.backdropBlur > 0) {
+      lines.push(`backdrop-filter: blur(${layer.backdropBlur}px);`);
+    }
     const clipPath = buildClipPathCss(layer.mask);
     if (clipPath !== 'none') lines.push(`clip-path: ${clipPath};`);
+    if (layer.entrance && layer.entrance !== 'none') {
+      lines.push(`animation: fw-enter-${layer.entrance} ${layer.animDuration ?? 0.7}s ${layer.animDelay ?? 0}ms both;`);
+    }
     return lines.join('\n');
   };
 
@@ -893,6 +906,22 @@ export function StudioRightPanel() {
                   unit="px"
                   onChange={(v) => updateLayer({ letterSpacing: v })}
                 />
+                <div>
+                  <Label>เอฟเฟกต์ตัวอักษร (Text Shadow / 3D / Neon)</Label>
+                  <select
+                    value={selectedLayer.textShadow ?? 'none'}
+                    onChange={(e) =>
+                      updateLayer({ textShadow: e.target.value as TextShadowPreset })
+                    }
+                    className={darkInput}
+                  >
+                    {TEXT_SHADOW_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </PanelGroup>
             )}
 
@@ -1073,13 +1102,87 @@ export function StudioRightPanel() {
               </PanelGroup>
             )}
 
-            {/* Mask & Motion Animation */}
+            {/* CSS 3D Transform & Glassmorphism */}
             <PanelGroup
-              title="ตัดขอบ (Mask) & Animation"
+              title="3D Transform, เอียง & Glassmorphism"
+              defaultOpen={Boolean(
+                selectedLayer.rotateX ||
+                  selectedLayer.rotateY ||
+                  selectedLayer.backdropBlur ||
+                  selectedLayer.skewX,
+              )}
+              badge={selectedLayer.rotateX || selectedLayer.rotateY ? '3D' : undefined}
+            >
+              <div className="flex flex-wrap gap-1.5">
+                {TRANSFORM_3D_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => updateLayer(preset.patch)}
+                    className="rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-100 hover:border-indigo-400 hover:bg-indigo-600"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <RangeRow
+                label="Perspective (มิติความลึก)"
+                value={selectedLayer.perspective ?? 0}
+                min={0}
+                max={1600}
+                step={50}
+                unit="px"
+                onChange={(v) => updateLayer({ perspective: v })}
+              />
+              <RangeRow
+                label="หมุนแกน X (RotateX 3D)"
+                value={selectedLayer.rotateX ?? 0}
+                min={-75}
+                max={75}
+                unit="°"
+                onChange={(v) => updateLayer({ rotateX: v })}
+              />
+              <RangeRow
+                label="หมุนแกน Y (RotateY 3D)"
+                value={selectedLayer.rotateY ?? 0}
+                min={-75}
+                max={75}
+                unit="°"
+                onChange={(v) => updateLayer({ rotateY: v })}
+              />
+              <RangeRow
+                label="เอียง SkewX"
+                value={selectedLayer.skewX ?? 0}
+                min={-45}
+                max={45}
+                unit="°"
+                onChange={(v) => updateLayer({ skewX: v })}
+              />
+              <RangeRow
+                label="เอียง SkewY"
+                value={selectedLayer.skewY ?? 0}
+                min={-45}
+                max={45}
+                unit="°"
+                onChange={(v) => updateLayer({ skewY: v })}
+              />
+              <RangeRow
+                label="กระจกฝ้า (Glass Backdrop Blur)"
+                value={selectedLayer.backdropBlur ?? 0}
+                min={0}
+                max={32}
+                unit="px"
+                onChange={(v) => updateLayer({ backdropBlur: v })}
+              />
+            </PanelGroup>
+
+            {/* Mask & Presentation Animations */}
+            <PanelGroup
+              title="ตัดขอบ (Mask) & อนิเมชันนำเสนอ"
               defaultOpen={false}
               badge={
-                selectedLayer.mask && selectedLayer.mask !== 'none'
-                  ? selectedLayer.mask
+                selectedLayer.entrance && selectedLayer.entrance !== 'none'
+                  ? selectedLayer.entrance
                   : selectedLayer.animation && selectedLayer.animation !== 'none'
                     ? selectedLayer.animation
                     : undefined
@@ -1100,13 +1203,63 @@ export function StudioRightPanel() {
                 </select>
               </div>
               <div>
-                <Label>การเคลื่อนไหว (Animation)</Label>
+                <Label>อนิเมชันตอนเปิดตัว (แบบ Canva / PowerPoint)</Label>
+                <select
+                  value={selectedLayer.entrance ?? 'none'}
+                  onChange={(e) => updateLayer({ entrance: e.target.value as LayerEntrance })}
+                  className={darkInput}
+                >
+                  {ENTRANCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedLayer.entrance && selectedLayer.entrance !== 'none' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <RangeRow
+                    label="ระยะเวลา (Duration)"
+                    value={selectedLayer.animDuration ?? 0.7}
+                    min={0.2}
+                    max={3}
+                    step={0.1}
+                    unit="s"
+                    onChange={(v) => updateLayer({ animDuration: v })}
+                  />
+                  <RangeRow
+                    label="หน่วงเวลา (Delay)"
+                    value={selectedLayer.animDelay ?? 0}
+                    min={0}
+                    max={3000}
+                    step={100}
+                    unit="ms"
+                    onChange={(v) => updateLayer({ animDelay: v })}
+                  />
+                </div>
+              )}
+              <div>
+                <Label>อนิเมชันต่อเนื่อง (Loop / 3D)</Label>
                 <select
                   value={selectedLayer.animation ?? 'none'}
                   onChange={(e) => updateLayer({ animation: e.target.value as LayerAnimation })}
                   className={darkInput}
                 >
                   {ANIMATION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label>เอฟเฟกต์เมื่อชี้เมาส์ (Hover Effect)</Label>
+                <select
+                  value={selectedLayer.hoverEffect ?? 'none'}
+                  onChange={(e) => updateLayer({ hoverEffect: e.target.value as LayerHoverEffect })}
+                  className={darkInput}
+                >
+                  {HOVER_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>

@@ -154,7 +154,34 @@ export type CanvasLayerType =
 
 export type LayerMask = 'none' | 'circle' | 'rounded' | 'diamond' | 'hexagon' | 'star' | 'heart';
 
-export type LayerAnimation = 'none' | 'float' | 'pulse' | 'spin' | 'bounce' | 'wiggle';
+export type LayerAnimation =
+  | 'none'
+  | 'float'
+  | 'pulse'
+  | 'spin'
+  | 'bounce'
+  | 'wiggle'
+  | 'flip3d'
+  | 'tilt3d'
+  | 'glow'
+  | 'shimmer';
+
+export type LayerEntrance =
+  | 'none'
+  | 'fade-in'
+  | 'slide-up'
+  | 'slide-down'
+  | 'slide-left'
+  | 'slide-right'
+  | 'zoom-in'
+  | 'flip-in-x'
+  | 'flip-in-y'
+  | 'bounce-in'
+  | 'blur-in';
+
+export type LayerHoverEffect = 'none' | 'lift' | 'scale' | 'tilt' | 'glow' | 'rotate';
+
+export type TextShadowPreset = 'none' | 'soft' | 'pop3d' | 'neon';
 
 export type BlendMode =
   | 'normal'
@@ -196,10 +223,18 @@ export interface CanvasLayer {
   width: number;
   height: number;
   rotation: number; // degrees
+  rotateX?: number; // 3D degrees (-80..80)
+  rotateY?: number; // 3D degrees (-80..80)
+  perspective?: number; // px (0 = off, e.g. 800)
+  translateZ?: number; // px
+  skewX?: number; // degrees
+  skewY?: number; // degrees
   flipX?: boolean;
   flipY?: boolean;
   opacity: number; // 0 - 1
   blendMode: BlendMode;
+  backdropBlur?: number; // px glassmorphism (0 - 32)
+  textShadow?: TextShadowPreset;
   // Fill / Gradient
   fill: string;
   useGradient: boolean;
@@ -225,6 +260,10 @@ export interface CanvasLayer {
   // Decorative Mask & CSS Motion Animation
   mask?: LayerMask;
   animation?: LayerAnimation;
+  entrance?: LayerEntrance;
+  animDuration?: number; // seconds (0.2 - 3)
+  animDelay?: number; // ms (0 - 3000)
+  hoverEffect?: LayerHoverEffect;
   // Freehand SVG path (relative to width/height)
   pathPoints: Array<{ x: number; y: number }>;
   // Filters & Shadow

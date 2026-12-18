@@ -23,6 +23,7 @@ import {
   Minus,
   Paintbrush,
   Palette,
+  Play,
   RectangleHorizontal,
   Redo2,
   RotateCcw,
@@ -44,8 +45,11 @@ import {
   buildFilterCss,
   buildShadowCss,
   buildSvgPathD,
+  buildTextShadowCss,
   buildTransformCss,
   getAnimationClass,
+  getEntranceClass,
+  getHoverClass,
 } from '../../lib/canvasCss';
 import { useProjectStore } from '../../store/useProjectStore';
 import type { CanvasLayer } from '../../types/schema';
@@ -102,6 +106,7 @@ export function StudioCanvas({
 }: StudioCanvasProps) {
   const { project, selectedPage, selectedLayer, canUndo, canRedo, dispatch } = useProjectStore();
   const [zoom, setZoom] = useState(0.85);
+  const [replayKey, setReplayKey] = useState(0);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [drawingPoints, setDrawingPoints] = useState<Array<{ x: number; y: number }>>([]);
   const [isDragOverFile, setIsDragOverFile] = useState(false);
@@ -572,10 +577,23 @@ export function StudioCanvas({
               borderRadius: layer.borderRadius,
               opacity: layer.opacity,
               blendMode: layer.blendMode,
+              backdropBlur: layer.backdropBlur,
+              textShadow: layer.textShadow,
+              perspective: layer.perspective,
+              rotateX: layer.rotateX,
+              rotateY: layer.rotateY,
+              skewX: layer.skewX,
+              skewY: layer.skewY,
+              flipX: layer.flipX,
+              flipY: layer.flipY,
               filters: { ...layer.filters },
               shadow: { ...layer.shadow },
               mask: layer.mask,
               animation: layer.animation,
+              entrance: layer.entrance,
+              animDuration: layer.animDuration,
+              animDelay: layer.animDelay,
+              hoverEffect: layer.hoverEffect,
             }),
         },
         {
@@ -820,6 +838,16 @@ export function StudioCanvas({
 
           <button
             type="button"
+            title="เล่น Entrance Animation ทั้งหมดอีกครั้ง"
+            onClick={() => setReplayKey((k) => k + 1)}
+            className="flex items-center gap-1 rounded-lg bg-emerald-600/25 px-2.5 py-1.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-600 hover:text-white"
+          >
+            <Play className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">เล่นซ้ำ</span>
+          </button>
+
+          <button
+            type="button"
             disabled={!selectedLayer || selectedLayer.locked}
             title="ปรับขนาดด่วน (Enter)"
             onClick={() => onOpenQuickTransform()}
@@ -989,6 +1017,12 @@ export function StudioCanvas({
               const shadow = buildShadowCss(layer.shadow);
               const clipPath = buildClipPathCss(layer.mask);
               const animClass = getAnimationClass(layer.animation);
+              const enterClass = getEntranceClass(layer.entrance);
+              const hoverClass = getHoverClass(layer.hoverEffect);
+              const textShadow = buildTextShadowCss(layer.textShadow, layer.fill);
+              const activeMotion = [enterClass, enterClass ? '' : animClass, hoverClass]
+                .filter(Boolean)
+                .join(' ');
               const radius =
                 layer.type === 'circle'
                   ? 9999
@@ -998,7 +1032,7 @@ export function StudioCanvas({
 
               return (
                 <div
-                  key={layer.id}
+                  key={`${layer.id}-${enterClass ? replayKey : 0}`}
                   onPointerDown={(e) => startLayerMove(e, layer)}
                   onContextMenu={(e) => openLayerContextMenu(e, layer)}
                   onDoubleClick={(e) => {
@@ -1019,10 +1053,12 @@ export function StudioCanvas({
                     transform: buildTransformCss(layer),
                     opacity: layer.opacity,
                     mixBlendMode: layer.blendMode,
+                    animationDuration: enterClass ? `${layer.animDuration ?? 0.7}s` : undefined,
+                    animationDelay: enterClass && layer.animDelay ? `${layer.animDelay}ms` : undefined,
                     cursor: layer.locked ? 'not-allowed' : activeTool === 'brush' ? 'crosshair' : 'move',
                     userSelect: isEditing ? 'text' : 'none',
                   }}
-                  className={`${animClass} ${isSelected ? 'ring-2 ring-indigo-500' : 'hover:ring-1 hover:ring-indigo-400/70'}`}
+                  className={`${activeMotion} ${isSelected ? 'ring-2 ring-indigo-500' : 'hover:ring-1 hover:ring-indigo-400/70'}`}
                 >
                   {/* Inner visual surface so clip-path/filter never clip selection handles */}
                   <div
@@ -1031,6 +1067,10 @@ export function StudioCanvas({
                       height: '100%',
                       filter,
                       clipPath: clipPath !== 'none' ? clipPath : undefined,
+                      backdropFilter:
+                        layer.backdropBlur && layer.backdropBlur > 0
+                          ? `blur(${layer.backdropBlur}px)`
+                          : undefined,
                       borderRadius: radius,
                       boxShadow: layer.type !== 'path' ? shadow : 'none',
                       border:
@@ -1076,6 +1116,7 @@ export function StudioCanvas({
                           lineHeight: layer.lineHeight,
                           letterSpacing: layer.letterSpacing,
                           textAlign: layer.textAlign,
+                          textShadow: textShadow !== 'none' ? textShadow : undefined,
                           whiteSpace: 'pre-wrap',
                           wordBreak: 'break-word',
                         }}
@@ -1111,6 +1152,7 @@ export function StudioCanvas({
                           fontSize: layer.fontSize,
                           fontWeight: layer.fontWeight,
                           letterSpacing: layer.letterSpacing,
+                          textShadow: textShadow !== 'none' ? textShadow : undefined,
                         }}
                         className="flex h-full w-full items-center justify-center"
                       >
