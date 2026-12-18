@@ -1,7 +1,8 @@
 import JSZip from 'jszip';
+import { DEFAULT_FILTERS, DEFAULT_SHADOW } from '../data/canvasCatalog';
 import type { ProjectSchema } from '../types/schema';
 import { generateProjectFiles } from './generator';
-import { toSlug } from './slug';
+import { ensureUniqueSlug, toSlug } from './slug';
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -76,11 +77,31 @@ export function parseProjectJson(raw: string): ProjectSchema {
       throw new Error('ข้อมูลหน้าเว็บในไฟล์ JSON ไม่สมบูรณ์');
     }
   }
+  const usedSlugs: string[] = [];
+  const normalizedPages = parsed.pages.map((page) => {
+    const slug = ensureUniqueSlug(page.isHome ? 'index' : page.slug || page.name, usedSlugs, 'page');
+    usedSlugs.push(slug);
+    return {
+      ...page,
+      slug,
+      canvas: page.canvas && Array.isArray(page.canvas.layers)
+        ? {
+            ...page.canvas,
+            layers: page.canvas.layers.map((layer) => ({
+              ...layer,
+              filters: { ...DEFAULT_FILTERS, ...(layer.filters ?? {}) },
+              shadow: { ...DEFAULT_SHADOW, ...(layer.shadow ?? {}) },
+              pathPoints: Array.isArray(layer.pathPoints) ? layer.pathPoints : [],
+            })),
+          }
+        : undefined,
+    };
+  });
   return {
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'Imported Project',
     theme: parsed.theme,
-    pages: parsed.pages,
+    pages: normalizedPages,
     updatedAt: new Date().toISOString(),
   };
 }

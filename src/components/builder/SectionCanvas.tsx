@@ -27,6 +27,7 @@ export function SectionCanvas() {
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
       if (event.data?.type === 'fw-select-section' && typeof event.data.sectionId === 'string') {
         dispatch({ type: 'SELECT_SECTION', sectionId: event.data.sectionId });
       }

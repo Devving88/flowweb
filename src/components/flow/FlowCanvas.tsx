@@ -209,18 +209,21 @@ function FlowCanvasInner({
     [dispatch],
   );
 
-  const handleAddPage = (template: PageTemplateKey, pos?: { x: number; y: number }) => {
-    const count = project.pages.length;
-    dispatch({
-      type: 'ADD_PAGE',
-      template,
-      position: pos ?? {
-        x: 100 + (count % 3) * 380,
-        y: 80 + Math.floor(count / 3) * 360,
-      },
-    });
-    setShowTemplateMenu(false);
-  };
+  const handleAddPage = useCallback(
+    (template: PageTemplateKey, pos?: { x: number; y: number }) => {
+      const count = project.pages.length;
+      dispatch({
+        type: 'ADD_PAGE',
+        template,
+        position: pos ?? {
+          x: 100 + (count % 3) * 380,
+          y: 80 + Math.floor(count / 3) * 360,
+        },
+      });
+      setShowTemplateMenu(false);
+    },
+    [dispatch, project.pages.length],
+  );
 
   const handleNodeContextMenu = useCallback(
     (e: React.MouseEvent, node: FlowPageNode) => {
@@ -426,11 +429,11 @@ function FlowCanvasInner({
       canUndo,
       dispatch,
       fitView,
+      handleAddPage,
       onOpenCode,
       onOpenPreview,
       screenToFlowPosition,
       selectedPage,
-      project.pages.length,
     ],
   );
 

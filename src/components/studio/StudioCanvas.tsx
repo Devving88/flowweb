@@ -112,21 +112,32 @@ export function StudioCanvas({
     return Math.round(value / step) * step;
   };
 
+  const latestRef = useRef({ selectedPage, artboard, zoom, dispatch });
+  latestRef.current = { selectedPage, artboard, zoom, dispatch };
+
   useEffect(() => {
     const handlePointerMove = (e: PointerEvent) => {
       const state = interactionRef.current;
-      if (!state || !selectedPage || !artboard) return;
+      const { selectedPage: curPage, artboard: curBoard, zoom: curZoom, dispatch: curDispatch } =
+        latestRef.current;
+      if (!state || !curPage || !curBoard) return;
 
-      const dx = (e.clientX - state.startX) / zoom;
-      const dy = (e.clientY - state.startY) / zoom;
+      const snapVal = (v: number) => {
+        if (!curBoard.snapToGrid) return Math.round(v);
+        const step = Math.max(4, curBoard.gridSize || 20);
+        return Math.round(v / step) * step;
+      };
+
+      const dx = (e.clientX - state.startX) / curZoom;
+      const dy = (e.clientY - state.startY) / curZoom;
 
       if (state.kind === 'move') {
         state.moved = true;
-        dispatch({
+        curDispatch({
           type: 'UPDATE_LAYER',
-          pageId: selectedPage.id,
+          pageId: curPage.id,
           layerId: state.layerId,
-          patch: { x: snap(state.origX + dx), y: snap(state.origY + dy) },
+          patch: { x: snapVal(state.origX + dx), y: snapVal(state.origY + dy) },
           recordHistory: false,
         });
       } else if (state.kind === 'resize' && state.handle) {
@@ -150,13 +161,13 @@ export function StudioCanvas({
           nextH = state.origH - delta;
         }
 
-        dispatch({
+        curDispatch({
           type: 'UPDATE_LAYER',
-          pageId: selectedPage.id,
+          pageId: curPage.id,
           layerId: state.layerId,
           patch: {
-            x: snap(nextX),
-            y: snap(nextY),
+            x: snapVal(nextX),
+            y: snapVal(nextY),
             width: Math.max(minSize, Math.round(nextW)),
             height: Math.max(minSize, Math.round(nextH)),
           },
@@ -167,9 +178,9 @@ export function StudioCanvas({
         const angleRad = Math.atan2(e.clientY - state.centerY, e.clientX - state.centerX);
         let deg = Math.round((angleRad * 180) / Math.PI + 90);
         if (e.shiftKey) deg = Math.round(deg / 15) * 15;
-        dispatch({
+        curDispatch({
           type: 'UPDATE_LAYER',
-          pageId: selectedPage.id,
+          pageId: curPage.id,
           layerId: state.layerId,
           patch: { rotation: deg },
           recordHistory: false,
@@ -181,7 +192,7 @@ export function StudioCanvas({
       const state = interactionRef.current;
       if (state) {
         if (state.moved) {
-          dispatch({ type: 'PUSH_SNAPSHOT', snapshot: state.snapshot });
+          latestRef.current.dispatch({ type: 'PUSH_SNAPSHOT', snapshot: state.snapshot });
         }
         interactionRef.current = null;
       }
@@ -193,7 +204,7 @@ export function StudioCanvas({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [dispatch, selectedPage, artboard, zoom]);
+  }, []);
 
   if (!selectedPage) return null;
 

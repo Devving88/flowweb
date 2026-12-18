@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Monitor, Smartphone, Tablet, X } from 'lucide-react';
 import { generatePageHtml } from '../../lib/generator';
 import { getPageFilename } from '../../lib/slug';
@@ -23,6 +23,7 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
     () => initialPageId ?? project.pages.find((p) => p.isHome)?.id ?? project.pages[0]?.id ?? '',
   );
   const [viewport, setViewport] = useState<Viewport>('desktop');
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const activePage = useMemo(
     () => project.pages.find((p) => p.id === activePageId) ?? project.pages[0],
@@ -31,6 +32,7 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
       if (event.data?.type === 'fw-navigate' && typeof event.data.pageId === 'string') {
         const exists = project.pages.some((p) => p.id === event.data.pageId);
         if (exists) {
@@ -133,6 +135,7 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
           style={{ width: VIEWPORT_WIDTH[viewport], maxWidth: '100%' }}
         >
           <iframe
+            ref={iframeRef}
             key={activePage.id}
             title="Interactive Website Preview"
             srcDoc={srcDoc}

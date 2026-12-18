@@ -254,7 +254,11 @@ export function InspectorPanel() {
                   <div className="flex items-center gap-1.5">
                     <input
                       type="color"
-                      value={project.theme[key]}
+                      value={
+                        /^#[0-9a-fA-F]{6}$/.test(project.theme[key])
+                          ? project.theme[key]
+                          : '#4f46e5'
+                      }
                       onChange={(e) =>
                         dispatch({
                           type: 'UPDATE_THEME',

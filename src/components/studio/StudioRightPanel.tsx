@@ -581,8 +581,15 @@ export function StudioRightPanel() {
                     <Label>{label}</Label>
                     <input
                       type="number"
+                      min={key === 'width' || key === 'height' ? 12 : undefined}
                       value={selectedLayer[key]}
-                      onChange={(e) => updateLayer({ [key]: Number(e.target.value) || 0 })}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        const safe = Number.isFinite(raw) ? raw : 0;
+                        updateLayer({
+                          [key]: key === 'width' || key === 'height' ? Math.max(12, safe) : safe,
+                        });
+                      }}
                       className={`${darkInput} px-2 py-1.5 text-center font-mono text-[13px]`}
                     />
                   </div>

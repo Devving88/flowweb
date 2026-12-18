@@ -275,10 +275,12 @@ export function createEmptyArtboard(primaryColor = '#4f46e5'): CanvasArtboard {
 
 export function createCanvasLayer(
   type: CanvasLayerType,
-  overrides: Partial<CanvasLayer> = {},
+  rawOverrides: Partial<CanvasLayer> = {},
 ): CanvasLayer {
+  const { id: customId, filters: customFilters, shadow: customShadow, ...overrides } = rawOverrides;
+  const freshId = typeof customId === 'string' && customId.trim() ? customId : createId('lyr');
   const base: CanvasLayer = {
-    id: createId('lyr'),
+    id: freshId,
     name: 'Layer',
     type,
     visible: true,
@@ -309,8 +311,8 @@ export function createCanvasLayer(
     imageSrc: '',
     imageFit: 'cover',
     pathPoints: [],
-    filters: { ...DEFAULT_FILTERS },
-    shadow: { ...DEFAULT_SHADOW },
+    filters: { ...DEFAULT_FILTERS, ...customFilters },
+    shadow: { ...DEFAULT_SHADOW, ...customShadow },
   };
 
   switch (type) {
@@ -373,7 +375,12 @@ export function createCanvasLayer(
         fontSize: 16,
         fontWeight: 600,
         textAlign: 'center',
-        shadow: { ...DEFAULT_SHADOW, enabled: true, color: 'rgba(79, 70, 229, 0.35)' },
+        shadow: {
+          ...DEFAULT_SHADOW,
+          enabled: true,
+          color: 'rgba(79, 70, 229, 0.35)',
+          ...customShadow,
+        },
         ...overrides,
       };
     case 'image':

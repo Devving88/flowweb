@@ -32,22 +32,30 @@ export function getAnimationClass(animation?: LayerAnimation): string {
   return `fw-anim-${animation}`;
 }
 
-export function buildFilterCss(filters: LayerFilters): string {
+export function buildFilterCss(filters?: Partial<LayerFilters>): string {
+  if (!filters) return 'none';
+  const blur = filters.blur ?? 0;
+  const brightness = filters.brightness ?? 100;
+  const contrast = filters.contrast ?? 100;
+  const saturate = filters.saturate ?? 100;
+  const hueRotate = filters.hueRotate ?? 0;
+  const grayscale = filters.grayscale ?? 0;
+  const sepia = filters.sepia ?? 0;
   const parts: string[] = [];
-  if (filters.blur > 0) parts.push(`blur(${filters.blur}px)`);
-  if (filters.brightness !== 100) parts.push(`brightness(${filters.brightness}%)`);
-  if (filters.contrast !== 100) parts.push(`contrast(${filters.contrast}%)`);
-  if (filters.saturate !== 100) parts.push(`saturate(${filters.saturate}%)`);
-  if (filters.hueRotate !== 0) parts.push(`hue-rotate(${filters.hueRotate}deg)`);
-  if (filters.grayscale > 0) parts.push(`grayscale(${filters.grayscale}%)`);
-  if (filters.sepia > 0) parts.push(`sepia(${filters.sepia}%)`);
+  if (blur > 0) parts.push(`blur(${blur}px)`);
+  if (brightness !== 100) parts.push(`brightness(${brightness}%)`);
+  if (contrast !== 100) parts.push(`contrast(${contrast}%)`);
+  if (saturate !== 100) parts.push(`saturate(${saturate}%)`);
+  if (hueRotate !== 0) parts.push(`hue-rotate(${hueRotate}deg)`);
+  if (grayscale > 0) parts.push(`grayscale(${grayscale}%)`);
+  if (sepia > 0) parts.push(`sepia(${sepia}%)`);
   return parts.length > 0 ? parts.join(' ') : 'none';
 }
 
-export function buildShadowCss(shadow: LayerShadow): string {
-  if (!shadow.enabled) return 'none';
-  const safeColor = sanitizeCssColor(shadow.color, 'rgba(15, 23, 42, 0.25)');
-  return `${shadow.x}px ${shadow.y}px ${shadow.blur}px ${shadow.spread}px ${safeColor}`;
+export function buildShadowCss(shadow?: Partial<LayerShadow>): string {
+  if (!shadow || !shadow.enabled) return 'none';
+  const safeColor = sanitizeCssColor(shadow.color ?? 'rgba(15, 23, 42, 0.25)', 'rgba(15, 23, 42, 0.25)');
+  return `${shadow.x ?? 0}px ${shadow.y ?? 12}px ${shadow.blur ?? 28}px ${shadow.spread ?? -6}px ${safeColor}`;
 }
 
 export function buildBackgroundCss(

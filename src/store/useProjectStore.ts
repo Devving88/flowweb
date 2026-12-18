@@ -340,9 +340,10 @@ function reducer(state: StoreState, action: Action): StoreState {
         const idx = p.canvas.layers.findIndex((l) => l.id === action.layerId);
         if (idx === -1) return p;
         const orig = p.canvas.layers[idx];
+        const { id: _origId, ...cloneData } = JSON.parse(JSON.stringify(orig)) as CanvasLayer;
+        void _origId;
         const cloned = createCanvasLayer(orig.type, {
-          ...JSON.parse(JSON.stringify(orig)),
-          id: undefined,
+          ...cloneData,
           name: `${orig.name} (Copy)`,
           x: orig.x + 20,
           y: orig.y + 20,
@@ -439,12 +440,13 @@ function reducer(state: StoreState, action: Action): StoreState {
         canvas: orig.canvas
           ? {
               ...orig.canvas,
-              layers: orig.canvas.layers.map((l) =>
-                createCanvasLayer(l.type, {
-                  ...JSON.parse(JSON.stringify(l)),
-                  id: undefined,
-                }),
-              ),
+              layers: orig.canvas.layers.map((l) => {
+                const { id: _origLayerId, ...cloneLayer } = JSON.parse(
+                  JSON.stringify(l),
+                ) as CanvasLayer;
+                void _origLayerId;
+                return createCanvasLayer(l.type, cloneLayer);
+              }),
             }
           : undefined,
       };
@@ -456,6 +458,7 @@ function reducer(state: StoreState, action: Action): StoreState {
         ...next,
         selectedPageId: cloned.id,
         selectedSectionId: cloned.sections[0]?.id ?? null,
+        selectedLayerId: cloned.canvas?.layers[cloned.canvas.layers.length - 1]?.id ?? null,
       };
     }
 
@@ -675,6 +678,7 @@ function reducer(state: StoreState, action: Action): StoreState {
     }
 
     case 'CONNECT_LINK': {
+      let changed = false;
       const pages = state.project.pages.map((p) => {
         if (p.id !== action.sourcePageId) return p;
         if (action.handleId.startsWith('canvas:')) {
@@ -684,23 +688,29 @@ function reducer(state: StoreState, action: Action): StoreState {
             ...p,
             canvas: {
               ...p.canvas,
-              layers: p.canvas.layers.map((l) =>
-                l.id === layerId ? { ...l, targetPageId: action.targetPageId } : l,
-              ),
+              layers: p.canvas.layers.map((l) => {
+                if (l.id !== layerId || l.targetPageId === action.targetPageId) return l;
+                changed = true;
+                return { ...l, targetPageId: action.targetPageId };
+              }),
             },
           };
         }
         return {
           ...p,
-          sections: p.sections.map((s) =>
-            mutateLinkByHandle(s, action.handleId, action.targetPageId),
-          ),
+          sections: p.sections.map((s) => {
+            const nextSec = mutateLinkByHandle(s, action.handleId, action.targetPageId);
+            if (nextSec !== s && JSON.stringify(nextSec) !== JSON.stringify(s)) changed = true;
+            return nextSec;
+          }),
         };
       });
+      if (!changed) return state;
       return pushHistory(state, { ...state.project, pages });
     }
 
     case 'DISCONNECT_LINK': {
+      let changed = false;
       const pages = state.project.pages.map((p) => {
         if (p.id !== action.sourcePageId) return p;
         if (action.handleId.startsWith('canvas:')) {
@@ -710,17 +720,24 @@ function reducer(state: StoreState, action: Action): StoreState {
             ...p,
             canvas: {
               ...p.canvas,
-              layers: p.canvas.layers.map((l) =>
-                l.id === layerId ? { ...l, targetPageId: undefined } : l,
-              ),
+              layers: p.canvas.layers.map((l) => {
+                if (l.id !== layerId || !l.targetPageId) return l;
+                changed = true;
+                return { ...l, targetPageId: undefined };
+              }),
             },
           };
         }
         return {
           ...p,
-          sections: p.sections.map((s) => mutateLinkByHandle(s, action.handleId, undefined)),
+          sections: p.sections.map((s) => {
+            const nextSec = mutateLinkByHandle(s, action.handleId, undefined);
+            if (nextSec !== s && JSON.stringify(nextSec) !== JSON.stringify(s)) changed = true;
+            return nextSec;
+          }),
         };
       });
+      if (!changed) return state;
       return pushHistory(state, { ...state.project, pages });
     }
 

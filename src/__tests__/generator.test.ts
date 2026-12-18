@@ -193,4 +193,73 @@ describe('HTML5 + CSS3 generator', () => {
       parseProjectJson(JSON.stringify({ name: 'bad', theme: project.theme, pages: [{ id: 'x' }] })),
     ).toThrow();
   });
+
+  it('always assigns a unique layer ID and normalizes missing fields on JSON import', async () => {
+    const { createCanvasLayer } = await import('../data/canvasCatalog');
+    const { buildFilterCss, buildShadowCss } = await import('../lib/canvasCss');
+    const { parseProjectJson } = await import('../lib/exportZip');
+
+    const layer = createCanvasLayer('rect', { id: undefined });
+    expect(typeof layer.id).toBe('string');
+    expect(layer.id.length).toBeGreaterThan(3);
+
+    expect(buildFilterCss(undefined)).toBe('none');
+    expect(buildShadowCss(undefined)).toBe('none');
+
+    const project = createStarterProject();
+    const imported = parseProjectJson(
+      JSON.stringify({
+        name: 'Dup Slugs',
+        theme: project.theme,
+        pages: [
+          {
+            id: 'p1',
+            name: 'Home',
+            slug: 'index',
+            description: '',
+            isHome: true,
+            position: { x: 0, y: 0 },
+            sections: [],
+            canvas: {
+              enabled: true,
+              width: 800,
+              height: 500,
+              background: '#fff',
+              useGradient: false,
+              gradientEnd: '#000',
+              gradientAngle: 0,
+              gridSize: 20,
+              showGrid: false,
+              snapToGrid: false,
+              layers: [{ id: 'l1', name: 'Box', type: 'rect', visible: true, locked: false, x: 0, y: 0, width: 100, height: 100, rotation: 0, opacity: 1, blendMode: 'normal', fill: '#000', useGradient: false, gradientEnd: '#fff', gradientAngle: 0, strokeColor: '#000', strokeWidth: 0, strokeStyle: 'solid', borderRadius: 0, text: '', color: '#000', fontFamily: 'sans-serif', fontSize: 16, fontWeight: 400, lineHeight: 1.2, letterSpacing: 0, textAlign: 'left', imageSrc: '', imageFit: 'cover' }],
+            },
+          },
+          {
+            id: 'p2',
+            name: 'About 1',
+            slug: 'about',
+            description: '',
+            isHome: false,
+            position: { x: 300, y: 0 },
+            sections: [],
+          },
+          {
+            id: 'p3',
+            name: 'About 2',
+            slug: 'about',
+            description: '',
+            isHome: false,
+            position: { x: 600, y: 0 },
+            sections: [],
+          },
+        ],
+      }),
+    );
+
+    expect(imported.pages[1].slug).toBe('about');
+    expect(imported.pages[2].slug).toBe('about-2');
+    expect(imported.pages[0].canvas?.layers[0].filters.brightness).toBe(100);
+    expect(imported.pages[0].canvas?.layers[0].shadow.enabled).toBe(false);
+    expect(imported.pages[0].canvas?.layers[0].pathPoints).toEqual([]);
+  });
 });
