@@ -389,4 +389,77 @@ describe('HTML5 + CSS3 generator', () => {
     expect(twHome).toContain('is-active');
     expect(twHome).toContain('<\\/script');
   });
+
+  it('builds AI prompt and parses fenced AI JSON with cross-page links into a valid project', async () => {
+    const { buildAiSitePrompt, parseAiSiteJson } = await import('../lib/siteGenerator');
+    const prompt = buildAiSitePrompt('เว็บขายรองเท้าผ้าใบมือสอง', 3);
+    expect(prompt).toContain('เว็บขายรองเท้าผ้าใบมือสอง');
+    expect(prompt).toContain('3 หน้า');
+
+    const aiReply = `นี่คือโครงสร้างเว็บไซต์ของคุณครับ!
+
+\`\`\`json
+{
+  "name": "SneakerHub",
+  "themeId": "dark-tech",
+  "primaryColor": "#06b6d4",
+  "pages": [
+    {
+      "name": "หน้าแรก",
+      "slug": "index",
+      "isHome": true,
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "รองเท้าผ้าใบคัดเกรด",
+          "subheading": "ของแท้ทุกคู่",
+          "primaryCta": { "label": "ดูสินค้า", "linkToSlug": "shop" }
+        }
+      ]
+    },
+    {
+      "name": "สินค้า",
+      "slug": "shop",
+      "sections": [
+        {
+          "type": "pricing",
+          "heading": "ราคาแนะนำ",
+          "tiers": [
+            { "name": "Grade A", "price": "฿1,500", "features": ["ของแท้"], "cta": { "label": "สั่งซื้อ", "linkToSlug": "order" } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "สั่งซื้อ",
+      "slug": "order",
+      "sections": [
+        { "type": "form", "heading": "ฟอร์มสั่งซื้อ", "submitLabel": "ยืนยัน", "submitToSlug": "index" }
+      ]
+    }
+  ]
+}
+\`\`\`
+
+หวังว่าจะชอบนะครับ!`;
+
+    const parsed = parseAiSiteJson(aiReply);
+    expect(parsed.name).toBe('SneakerHub');
+    expect(parsed.theme.presetId).toBe('dark-tech');
+    expect(parsed.theme.primary).toBe('#06b6d4');
+    expect(parsed.pages.length).toBe(3);
+
+    const shopId = parsed.pages.find((p) => p.slug === 'shop')!.id;
+    const homeHero = parsed.pages[0].sections.find((s) => s.type === 'hero')!;
+    if (homeHero.type === 'hero') {
+      expect(homeHero.primaryCta.targetPageId).toBe(shopId);
+    }
+
+    const orderForm = parsed.pages[2].sections.find((s) => s.type === 'form')!;
+    if (orderForm.type === 'form') {
+      expect(orderForm.submitTargetPageId).toBe(parsed.pages[0].id);
+    }
+
+    expect(() => parseAiSiteJson('ไม่มี json เลย')).toThrow();
+  });
 });
