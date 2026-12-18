@@ -76,7 +76,8 @@ function FlowCanvasInner({
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
   const [showHint, setShowHint] = useState(true);
-  const [edgeStyle, setEdgeStyle] = useState<FlowEdgeStyle>('smoothstep');
+  const [edgeStyle, setEdgeStyle] = useState<FlowEdgeStyle>('bezier');
+  const [edgeFilter, setEdgeFilter] = useState<'clean' | 'cta' | 'all'>('clean');
   const [contextMenu, setContextMenu] = useState<FlowMenuState | null>(null);
 
   const targetNameMap = useMemo(() => {
@@ -175,20 +176,26 @@ function FlowCanvasInner({
   }, [derivedNodes, setNodes]);
 
   const handleDisconnectLink = useCallback(
-    (sourcePageId: string, handleId: string) => {
-      dispatch({ type: 'DISCONNECT_LINK', sourcePageId, handleId });
+    (sourcePageId: string, handleIds: string[]) => {
+      for (const handleId of handleIds) {
+        if (handleId === 'page-out') continue;
+        dispatch({ type: 'DISCONNECT_LINK', sourcePageId, handleId });
+      }
     },
     [dispatch],
   );
 
   const handleChangeLinkTarget = useCallback(
-    (sourcePageId: string, handleId: string, nextTargetPageId: string) => {
-      dispatch({
-        type: 'CONNECT_LINK',
-        sourcePageId,
-        handleId,
-        targetPageId: nextTargetPageId,
-      });
+    (sourcePageId: string, handleIds: string[], nextTargetPageId: string) => {
+      for (const handleId of handleIds) {
+        if (handleId === 'page-out') continue;
+        dispatch({
+          type: 'CONNECT_LINK',
+          sourcePageId,
+          handleId,
+          targetPageId: nextTargetPageId,
+        });
+      }
     },
     [dispatch],
   );
@@ -200,16 +207,99 @@ function FlowCanvasInner({
 
   const edges = useMemo<FlowLinkEdgeType[]>(() => {
     const list: FlowLinkEdgeType[] = [];
+
+    if (edgeFilter === 'clean') {
+      // Bundle multiple CTA/Form links between the same pair of pages into 1 clean line!
+      const bundles = new Map<
+        string,
+        {
+          sourcePageId: string;
+          targetPageId: string;
+          handles: string[];
+          labels: string[];
+          kind: 'cta' | 'form';
+        }
+      >();
+      for (const page of project.pages) {
+        const anchors = extractPageLinkAnchors(page);
+        for (const anchor of anchors) {
+          if (!anchor.targetPageId || anchor.targetPageId === page.id) continue;
+          if (anchor.kind === 'link') continue; // Skip repetitive Navbar/Footer links
+          const targetExists = project.pages.some((p) => p.id === anchor.targetPageId);
+          if (!targetExists) continue;
+          const key = `${page.id}-->${anchor.targetPageId}`;
+          const existing = bundles.get(key);
+          if (existing) {
+            existing.handles.push(anchor.handleId);
+            existing.labels.push(anchor.label);
+            if (anchor.kind === 'form') existing.kind = 'form';
+          } else {
+            bundles.set(key, {
+              sourcePageId: page.id,
+              targetPageId: anchor.targetPageId,
+              handles: [anchor.handleId],
+              labels: [anchor.label],
+              kind: anchor.kind === 'form' ? 'form' : 'cta',
+            });
+          }
+        }
+      }
+      for (const [key, b] of bundles.entries()) {
+        const strokeColor = b.kind === 'form' ? '#e11d48' : '#4f46e5';
+        const targetName = targetNameMap[b.targetPageId] ?? '';
+        list.push({
+          id: `bundle::${key}`,
+          type: 'flowLink',
+          source: b.sourcePageId,
+          sourceHandle: 'page-out',
+          target: b.targetPageId,
+          targetHandle: 'page-in',
+          animated: b.kind === 'form',
+          interactionWidth: 28,
+          reconnectable: true,
+          style: {
+            stroke: strokeColor,
+            strokeWidth: 2.6,
+          },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color: strokeColor,
+            width: 20,
+            height: 20,
+          },
+          data: {
+            sourcePageId: b.sourcePageId,
+            sourceHandle: 'page-out',
+            bundledHandles: b.handles,
+            targetPageId: b.targetPageId,
+            label:
+              b.handles.length > 1
+                ? `→ ${targetName} (${b.handles.length} จุด)`
+                : b.labels[0],
+            kind: b.kind,
+            strokeColor,
+            edgeStyle,
+            count: b.handles.length,
+            pages: pageSummaries,
+            onDelete: handleDisconnectLink,
+            onChangeTarget: handleChangeLinkTarget,
+          },
+        });
+      }
+      return list;
+    }
+
     for (const page of project.pages) {
       const anchors = extractPageLinkAnchors(page);
       for (const anchor of anchors) {
         if (!anchor.targetPageId) continue;
         if (anchor.targetPageId === page.id) continue;
+        if (edgeFilter === 'cta' && anchor.kind === 'link') continue;
         const targetExists = project.pages.some((p) => p.id === anchor.targetPageId);
         if (!targetExists) continue;
 
         const strokeColor =
-          anchor.kind === 'form' ? '#e11d48' : anchor.kind === 'cta' ? '#4f46e5' : '#475569';
+          anchor.kind === 'form' ? '#e11d48' : anchor.kind === 'cta' ? '#4f46e5' : '#64748b';
 
         list.push({
           id: `${page.id}::${anchor.handleId}::${anchor.targetPageId}`,
@@ -223,13 +313,13 @@ function FlowCanvasInner({
           reconnectable: true,
           style: {
             stroke: strokeColor,
-            strokeWidth: anchor.kind === 'link' ? 2 : 2.75,
+            strokeWidth: anchor.kind === 'link' ? 1.5 : 2.5,
           },
           markerEnd: {
             type: MarkerType.ArrowClosed,
             color: strokeColor,
-            width: 20,
-            height: 20,
+            width: 18,
+            height: 18,
           },
           data: {
             sourcePageId: page.id,
@@ -247,7 +337,15 @@ function FlowCanvasInner({
       }
     }
     return list;
-  }, [project.pages, pageSummaries, edgeStyle, handleDisconnectLink, handleChangeLinkTarget]);
+  }, [
+    project.pages,
+    pageSummaries,
+    edgeStyle,
+    edgeFilter,
+    targetNameMap,
+    handleDisconnectLink,
+    handleChangeLinkTarget,
+  ]);
 
   const lastDragPosRef = useRef<Record<string, { x: number; y: number }>>({});
 
@@ -293,6 +391,7 @@ function FlowCanvasInner({
   const handleConnect = useCallback(
     (connection: Connection) => {
       if (!connection.source || !connection.target || !connection.sourceHandle) return;
+      if (connection.sourceHandle === 'page-out') return;
       dispatch({
         type: 'CONNECT_LINK',
         sourcePageId: connection.source,
@@ -305,7 +404,19 @@ function FlowCanvasInner({
 
   const handleReconnect = useCallback(
     (oldEdge: Edge, newConnection: Connection) => {
-      if (oldEdge.source && oldEdge.sourceHandle) {
+      const bundled = (oldEdge.data as { bundledHandles?: string[] } | undefined)?.bundledHandles;
+      if (bundled && bundled.length > 0 && newConnection.target) {
+        for (const handleId of bundled) {
+          dispatch({
+            type: 'CONNECT_LINK',
+            sourcePageId: oldEdge.source,
+            handleId,
+            targetPageId: newConnection.target,
+          });
+        }
+        return;
+      }
+      if (oldEdge.source && oldEdge.sourceHandle && oldEdge.sourceHandle !== 'page-out') {
         if (
           newConnection.source === oldEdge.source &&
           newConnection.sourceHandle === oldEdge.sourceHandle &&
@@ -325,7 +436,12 @@ function FlowCanvasInner({
           handleId: oldEdge.sourceHandle,
         });
       }
-      if (newConnection.source && newConnection.sourceHandle && newConnection.target) {
+      if (
+        newConnection.source &&
+        newConnection.sourceHandle &&
+        newConnection.sourceHandle !== 'page-out' &&
+        newConnection.target
+      ) {
         dispatch({
           type: 'CONNECT_LINK',
           sourcePageId: newConnection.source,
@@ -340,7 +456,18 @@ function FlowCanvasInner({
   const handleEdgesDelete = useCallback(
     (deletedEdges: Edge[]) => {
       for (const edge of deletedEdges) {
-        if (edge.source && edge.sourceHandle) {
+        const bundled = (edge.data as { bundledHandles?: string[] } | undefined)?.bundledHandles;
+        if (bundled && bundled.length > 0) {
+          for (const handleId of bundled) {
+            dispatch({
+              type: 'DISCONNECT_LINK',
+              sourcePageId: edge.source,
+              handleId,
+            });
+          }
+          continue;
+        }
+        if (edge.source && edge.sourceHandle && edge.sourceHandle !== 'page-out') {
           dispatch({
             type: 'DISCONNECT_LINK',
             sourcePageId: edge.source,
@@ -503,7 +630,18 @@ function FlowCanvasInner({
             shortcut: 'Del',
             danger: true,
             onSelect: () => {
-              if (edge.source && edge.sourceHandle) {
+              const bundled = (edge.data as { bundledHandles?: string[] } | undefined)?.bundledHandles;
+              if (bundled && bundled.length > 0) {
+                for (const handleId of bundled) {
+                  dispatch({
+                    type: 'DISCONNECT_LINK',
+                    sourcePageId: edge.source,
+                    handleId,
+                  });
+                }
+                return;
+              }
+              if (edge.source && edge.sourceHandle && edge.sourceHandle !== 'page-out') {
                 dispatch({
                   type: 'DISCONNECT_LINK',
                   sourcePageId: edge.source,
@@ -697,6 +835,30 @@ function FlowCanvasInner({
           <span>เพิ่มโน้ต</span>
         </button>
 
+        {/* Clean Flow Edge Filter Toggle */}
+        <div className="flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md">
+          {(
+            [
+              { id: 'clean', label: 'สะอาด' },
+              { id: 'cta', label: 'ปุ่ม/ฟอร์ม' },
+              { id: 'all', label: 'ทั้งหมด' },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setEdgeFilter(f.id)}
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                edgeFilter === f.id
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
         {/* draw.io-style Edge Line Style Switcher */}
         <div className="hidden items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md sm:flex">
           {(
@@ -727,7 +889,7 @@ function FlowCanvasInner({
         <div className="absolute right-4 top-4 z-10 flex max-w-md items-start gap-2.5 rounded-2xl border border-indigo-200 bg-white px-4 py-3 text-[13.5px] text-slate-800 shadow-lg">
           <Info className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
           <div className="leading-relaxed">
-            <strong className="text-slate-950">วิธีแก้/ลบเส้น:</strong> คลิกปุ่ม <strong>×</strong> กลางเส้นเพื่อเปลี่ยนหน้าปลายทางหรือลบเส้นได้ทันที • หรือลากปลายเส้นย้ายไปหน้าอื่นได้เลย
+            <strong className="text-slate-950">วิธีแก้/ลบเส้น:</strong> ชี้หรือคลิกเส้นเพื่อเปลี่ยนหน้าปลายทาง/ลบ • สลับดู <strong>สะอาด / ปุ่ม/ฟอร์ม / ทั้งหมด</strong> ได้ที่แถบด้านซ้าย
           </div>
           <button
             type="button"

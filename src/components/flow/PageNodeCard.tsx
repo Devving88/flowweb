@@ -54,8 +54,16 @@ export function PageNodeCard({ data }: NodeProps<FlowPageNode>) {
         type="target"
         position={Position.Left}
         id="page-in"
-        className="!-left-2 !top-8 !h-3.5 !w-3.5 !border-2 !border-white !bg-indigo-500"
+        className="!-left-2 !top-10 !h-3.5 !w-3.5 !border-2 !border-white !bg-indigo-500"
         title="ลากเส้นมาเชื่อมเข้าหน้านี้"
+      />
+      {/* Clean summary outgoing handle (used by Clean bundled mode) */}
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="page-out"
+        className="!-right-2 !top-10 !h-3.5 !w-3.5 !border-2 !border-white !bg-indigo-500"
+        title="ลากออกจากหน้านี้"
       />
 
       {/* Header */}

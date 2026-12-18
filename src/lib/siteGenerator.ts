@@ -412,6 +412,7 @@ export function parseAiSiteJson(raw: string): ProjectSchema {
   const slugToId = new Map<string, string>();
   for (const entry of pageEntries) {
     slugToId.set(entry.slug.toLowerCase(), entry.id);
+    slugToId.set(entry.name.trim().toLowerCase(), entry.id);
     if (entry.input.slug) slugToId.set(entry.input.slug.trim().toLowerCase(), entry.id);
   }
   const resolveTarget = (slug?: string): string | undefined => {

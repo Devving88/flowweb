@@ -15,14 +15,16 @@ export type FlowEdgeStyle = 'smoothstep' | 'bezier' | 'straight';
 export interface FlowLinkEdgeData extends Record<string, unknown> {
   sourcePageId: string;
   sourceHandle: string;
+  bundledHandles?: string[];
   targetPageId: string;
   label: string;
   kind: 'link' | 'cta' | 'form';
   strokeColor: string;
   edgeStyle?: FlowEdgeStyle;
+  count?: number;
   pages: Array<{ id: string; name: string }>;
-  onDelete: (sourcePageId: string, handleId: string) => void;
-  onChangeTarget: (sourcePageId: string, handleId: string, nextTargetPageId: string) => void;
+  onDelete: (sourcePageId: string, handleIds: string[]) => void;
+  onChangeTarget: (sourcePageId: string, handleIds: string[], nextTargetPageId: string) => void;
 }
 
 export type FlowLinkEdgeType = Edge<FlowLinkEdgeData, 'flowLink'>;
@@ -64,8 +66,12 @@ export function FlowLinkEdge({
   }
 
   const active = selected || hovered || editing;
+  const handles =
+    data.bundledHandles && data.bundledHandles.length > 0
+      ? data.bundledHandles
+      : [data.sourceHandle];
   const strokeColor = active ? '#4338ca' : data.strokeColor;
-  const strokeWidth = active ? 3.5 : data.kind === 'link' ? 2 : 2.75;
+  const strokeWidth = active ? 3.5 : data.kind === 'link' ? 1.75 : 2.5;
 
   return (
     <g
@@ -113,7 +119,7 @@ export function FlowLinkEdge({
                 autoFocus
                 value={data.targetPageId}
                 onChange={(e) => {
-                  data.onChangeTarget(data.sourcePageId, data.sourceHandle, e.target.value);
+                  data.onChangeTarget(data.sourcePageId, handles, e.target.value);
                   setEditing(false);
                 }}
                 onBlur={() => setEditing(false)}
@@ -130,7 +136,7 @@ export function FlowLinkEdge({
                 title="ลบเส้นนี้"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  data.onDelete(data.sourcePageId, data.sourceHandle);
+                  data.onDelete(data.sourcePageId, handles);
                   setEditing(false);
                 }}
                 className="rounded-lg bg-rose-50 p-1 text-rose-600 hover:bg-rose-100"
@@ -139,8 +145,8 @@ export function FlowLinkEdge({
               </button>
             </div>
           ) : active ? (
-            <div className="flex items-center gap-1 rounded-full border-2 border-indigo-500 bg-white px-2 py-1 shadow-lg shadow-slate-900/15">
-              <span className="max-w-36 truncate px-1 text-xs font-bold text-slate-900">
+            <div className="flex items-center gap-1 rounded-full border-2 border-indigo-500 bg-white px-2.5 py-1 shadow-lg shadow-slate-900/15">
+              <span className="max-w-44 truncate px-1 text-xs font-bold text-slate-900">
                 {data.label}
               </span>
               <button
@@ -159,13 +165,25 @@ export function FlowLinkEdge({
                 title="ลบเส้นเชื่อมนี้"
                 onClick={(e) => {
                   e.stopPropagation();
-                  data.onDelete(data.sourcePageId, data.sourceHandle);
+                  data.onDelete(data.sourcePageId, handles);
                 }}
                 className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-50 text-rose-600 transition hover:bg-rose-600 hover:text-white"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
+          ) : data.count && data.count > 1 ? (
+            <button
+              type="button"
+              title="ชี้หรือคลิกเพื่อแก้ไข/ลบเส้นเชื่อม"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditing(true);
+              }}
+              className="rounded-full border border-indigo-200 bg-white/95 px-2 py-0.5 text-[11px] font-bold text-indigo-700 shadow-xs transition hover:border-indigo-500 hover:bg-indigo-50"
+            >
+              {data.count} จุด
+            </button>
           ) : (
             <button
               type="button"
@@ -174,7 +192,7 @@ export function FlowLinkEdge({
                 e.stopPropagation();
                 setEditing(true);
               }}
-              className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-300 bg-white/95 text-xs font-bold text-slate-600 opacity-75 shadow-sm transition hover:scale-110 hover:border-indigo-500 hover:text-indigo-700 hover:opacity-100"
+              className="h-5 w-5 rounded-full border border-transparent bg-transparent text-transparent transition hover:border-indigo-500 hover:bg-white hover:text-indigo-700"
             >
               ×
             </button>
