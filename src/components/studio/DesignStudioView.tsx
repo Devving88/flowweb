@@ -12,6 +12,7 @@ export function DesignStudioView() {
   const [activeTool, setActiveTool] = useState<StudioTool>('select');
   const [brushColor, setBrushColor] = useState('#4f46e5');
   const [brushWidth, setBrushWidth] = useState(5);
+  const [replayKey, setReplayKey] = useState(0);
   const [mediaModalTab, setMediaModalTab] = useState<'upload' | 'url' | 'stickers' | null>(null);
   const [transformLayerId, setTransformLayerId] = useState<string | null>(null);
   const transformSnapshotRef = useRef<ProjectSchema | null>(null);
@@ -21,6 +22,45 @@ export function DesignStudioView() {
     if (!layer || layer.locked) return;
     transformSnapshotRef.current = project;
     setTransformLayerId(layer.id);
+  };
+
+  const handleEyedropper = async () => {
+    if (!selectedPage || !selectedLayer || selectedLayer.locked) return;
+    const EyeDropperCtor = (window as unknown as {
+      EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> };
+    }).EyeDropper;
+    if (!EyeDropperCtor) {
+      window.alert('เบราว์เซอร์นี้ไม่รองรับเครื่องมือดูดสี (รองรับ Chrome / Edge)');
+      return;
+    }
+    try {
+      const result = await new EyeDropperCtor().open();
+      if (result?.sRGBHex) {
+        dispatch({
+          type: 'UPDATE_LAYER',
+          pageId: selectedPage.id,
+          layerId: selectedLayer.id,
+          patch:
+            selectedLayer.type === 'text'
+              ? { color: result.sRGBHex }
+              : selectedLayer.type === 'path'
+                ? { strokeColor: result.sRGBHex }
+                : { fill: result.sRGBHex, useGradient: false },
+        });
+      }
+    } catch {
+      // User cancelled
+    }
+  };
+
+  const handleSelectTool = (tool: StudioTool) => {
+    setActiveTool(tool);
+    if (tool === 'highlighter') {
+      setBrushColor('#facc15');
+      setBrushWidth(22);
+    } else if (tool === 'brush' && brushWidth > 16) {
+      setBrushWidth(5);
+    }
   };
 
   const handleAddMediaLayer = (layerType: CanvasLayerType, overrides?: Partial<CanvasLayer>) => {
@@ -56,13 +96,29 @@ export function DesignStudioView() {
       }
       if (e.ctrlKey || e.metaKey) return;
 
-      if (key === 'v') setActiveTool('select');
-      else if (key === 't') setActiveTool('text');
-      else if (key === 'r') setActiveTool('rect');
-      else if (key === 'o') setActiveTool('circle');
-      else if (key === 'l') setActiveTool('line');
-      else if (key === 'b') setActiveTool('button');
-      else if (key === 'p') setActiveTool('brush');
+      if (key === 'v') handleSelectTool('select');
+      else if (key === 't') handleSelectTool('text');
+      else if (key === 'r') handleSelectTool('rect');
+      else if (key === 'o') handleSelectTool('circle');
+      else if (key === 'l') handleSelectTool('line');
+      else if (key === 'b') handleSelectTool('button');
+      else if (key === 'p') handleSelectTool('brush');
+      else if (key === 'h') handleSelectTool('highlighter');
+      else if (key === 'e') void handleEyedropper();
+      else if (key === 'g' && selectedPage) {
+        handleAddMediaLayer('rect', {
+          name: 'การ์ดกระจก',
+          width: 300,
+          height: 180,
+          fill: 'rgba(255,255,255,0.28)',
+          useGradient: false,
+          strokeColor: 'rgba(255,255,255,0.65)',
+          strokeWidth: 2,
+          borderRadius: 24,
+          backdropBlur: 14,
+          shadow: { enabled: true, x: 0, y: 14, blur: 32, spread: -6, color: 'rgba(15,23,42,0.2)' },
+        });
+      }
       else if (key === 'i') setMediaModalTab('upload');
       else if (key === 's') setMediaModalTab('stickers');
       else if ((key === 'delete' || key === 'backspace') && selectedPage && selectedLayer) {
@@ -99,8 +155,22 @@ export function DesignStudioView() {
     <div className="flex min-h-0 flex-1 overflow-hidden bg-slate-950">
       <StudioToolbar
         activeTool={activeTool}
-        onSelectTool={setActiveTool}
+        onSelectTool={handleSelectTool}
+        onQuickAdd={handleAddMediaLayer}
         onOpenMedia={(tab) => setMediaModalTab(tab)}
+        onOpenTransform={() => openQuickTransform()}
+        onEyedropper={() => void handleEyedropper()}
+        onToggleGrid={() => {
+          if (!selectedPage || !selectedPage.canvas) return;
+          dispatch({
+            type: 'UPDATE_CANVAS',
+            pageId: selectedPage.id,
+            patch: { showGrid: !selectedPage.canvas.showGrid },
+          });
+        }}
+        onReplay={() => setReplayKey((k) => k + 1)}
+        gridVisible={Boolean(selectedPage?.canvas?.showGrid)}
+        canTransform={Boolean(selectedLayer && !selectedLayer.locked)}
         brushColor={brushColor}
         brushWidth={brushWidth}
         onBrushColorChange={setBrushColor}
@@ -108,11 +178,12 @@ export function DesignStudioView() {
       />
       <StudioCanvas
         activeTool={activeTool}
-        onToolChange={setActiveTool}
+        onToolChange={handleSelectTool}
         onOpenMedia={(tab) => setMediaModalTab(tab)}
         onOpenQuickTransform={openQuickTransform}
         brushColor={brushColor}
         brushWidth={brushWidth}
+        externalReplayKey={replayKey}
       />
       <StudioRightPanel />
 

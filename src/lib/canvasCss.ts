@@ -17,6 +17,8 @@ export function buildClipPathCss(mask?: LayerMask): string {
       return 'circle(50% at 50% 50%)';
     case 'rounded':
       return 'inset(0 round 24px)';
+    case 'triangle':
+      return 'polygon(50% 0%, 0% 100%, 100% 100%)';
     case 'diamond':
       return 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)';
     case 'hexagon':

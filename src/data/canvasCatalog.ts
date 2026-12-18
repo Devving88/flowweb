@@ -60,6 +60,7 @@ export const MASK_OPTIONS: Array<{ value: LayerMask; label: string }> = [
   { value: 'none', label: 'ปกติ (ไม่ตัดขอบ)' },
   { value: 'circle', label: 'วงกลม' },
   { value: 'rounded', label: 'โค้งมน' },
+  { value: 'triangle', label: 'สามเหลี่ยม' },
   { value: 'diamond', label: 'ข้าวหลามตัด' },
   { value: 'hexagon', label: 'หกเหลี่ยม' },
   { value: 'star', label: 'ดาว 5 แฉก' },

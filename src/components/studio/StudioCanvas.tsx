@@ -64,6 +64,7 @@ interface StudioCanvasProps {
   onOpenQuickTransform: (targetLayer?: CanvasLayer) => void;
   brushColor: string;
   brushWidth: number;
+  externalReplayKey?: number;
 }
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -103,10 +104,13 @@ export function StudioCanvas({
   onOpenQuickTransform,
   brushColor,
   brushWidth,
+  externalReplayKey = 0,
 }: StudioCanvasProps) {
   const { project, selectedPage, selectedLayer, canUndo, canRedo, dispatch } = useProjectStore();
   const [zoom, setZoom] = useState(0.85);
   const [replayKey, setReplayKey] = useState(0);
+  const combinedReplayKey = replayKey + externalReplayKey;
+  const isDrawingTool = activeTool === 'brush' || activeTool === 'highlighter';
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [drawingPoints, setDrawingPoints] = useState<Array<{ x: number; y: number }>>([]);
   const [isDragOverFile, setIsDragOverFile] = useState(false);
@@ -317,10 +321,10 @@ export function StudioCanvas({
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget && activeTool !== 'brush') return;
+    if (e.target !== e.currentTarget && !isDrawingTool) return;
     const pt = getLocalPoint(e.clientX, e.clientY);
 
-    if (activeTool === 'brush') {
+    if (isDrawingTool) {
       e.currentTarget.setPointerCapture(e.pointerId);
       setDrawingPoints([pt]);
       return;
@@ -332,8 +336,6 @@ export function StudioCanvas({
       return;
     }
 
-    if (activeTool === 'image') return;
-
     dispatch({
       type: 'ADD_LAYER',
       pageId: selectedPage.id,
@@ -344,13 +346,13 @@ export function StudioCanvas({
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (activeTool !== 'brush' || drawingPoints.length === 0) return;
+    if (!isDrawingTool || drawingPoints.length === 0) return;
     const pt = getLocalPoint(e.clientX, e.clientY);
     setDrawingPoints((prev) => [...prev, pt]);
   };
 
   const handleCanvasPointerUp = () => {
-    if (activeTool !== 'brush' || drawingPoints.length === 0) return;
+    if (!isDrawingTool || drawingPoints.length === 0) return;
     const xs = drawingPoints.map((p) => p.x);
     const ys = drawingPoints.map((p) => p.y);
     const minX = Math.min(...xs);
@@ -363,15 +365,19 @@ export function StudioCanvas({
       x: Math.round((p.x - minX) * 10) / 10,
       y: Math.round((p.y - minY) * 10) / 10,
     }));
+    const isHighlight = activeTool === 'highlighter';
     dispatch({
       type: 'ADD_LAYER',
       pageId: selectedPage.id,
       layerType: 'path',
       overrides: {
+        name: isHighlight ? 'เส้นไฮไลต์' : 'เส้นวาดอิสระ',
         x: Math.round(minX),
         y: Math.round(minY),
         width: w,
         height: h,
+        opacity: isHighlight ? 0.42 : 1,
+        blendMode: isHighlight ? 'multiply' : 'normal',
         strokeColor: brushColor,
         strokeWidth: brushWidth,
         pathPoints: relPoints,
@@ -381,7 +387,7 @@ export function StudioCanvas({
   };
 
   const startLayerMove = (e: React.PointerEvent, layer: CanvasLayer) => {
-    if (activeTool === 'brush') return;
+    if (isDrawingTool) return;
     e.stopPropagation();
     dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
     if (layer.locked || editingTextId === layer.id) return;
@@ -962,7 +968,7 @@ export function StudioCanvas({
               transformOrigin: 'top left',
               background: buildArtboardBgCss(artboard),
               cursor:
-                activeTool === 'brush'
+                isDrawingTool
                   ? 'crosshair'
                   : activeTool === 'select'
                     ? 'default'
@@ -1032,7 +1038,7 @@ export function StudioCanvas({
 
               return (
                 <div
-                  key={`${layer.id}-${enterClass ? replayKey : 0}`}
+                  key={`${layer.id}-${enterClass ? combinedReplayKey : 0}`}
                   onPointerDown={(e) => startLayerMove(e, layer)}
                   onContextMenu={(e) => openLayerContextMenu(e, layer)}
                   onDoubleClick={(e) => {
@@ -1055,7 +1061,7 @@ export function StudioCanvas({
                     mixBlendMode: layer.blendMode,
                     animationDuration: enterClass ? `${layer.animDuration ?? 0.7}s` : undefined,
                     animationDelay: enterClass && layer.animDelay ? `${layer.animDelay}ms` : undefined,
-                    cursor: layer.locked ? 'not-allowed' : activeTool === 'brush' ? 'crosshair' : 'move',
+                    cursor: layer.locked ? 'not-allowed' : isDrawingTool ? 'crosshair' : 'move',
                     userSelect: isEditing ? 'text' : 'none',
                   }}
                   className={`${activeMotion} ${isSelected ? 'ring-2 ring-indigo-500' : 'hover:ring-1 hover:ring-indigo-400/70'}`}
@@ -1290,6 +1296,7 @@ export function StudioCanvas({
                   fill="none"
                   stroke={brushColor}
                   strokeWidth={brushWidth}
+                  opacity={activeTool === 'highlighter' ? 0.42 : 1}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -1302,8 +1309,8 @@ export function StudioCanvas({
       {/* Bottom status bar */}
       <div className="flex h-8 shrink-0 items-center justify-between border-t border-slate-700/80 bg-[#1e2128] px-4 text-xs text-slate-300">
         <span>
-          {activeTool === 'brush'
-            ? 'โหมดพู่กัน: ลากวาดบนกระดานได้เลย • กด V เพื่อกลับโหมดเลือก'
+          {isDrawingTool
+            ? `โหมด${activeTool === 'highlighter' ? 'ไฮไลต์' : 'พู่กัน'}: ลากวาดบนกระดานได้เลย • กด V เพื่อกลับโหมดเลือก`
             : activeTool === 'select'
               ? 'กด Enter ปรับขนาดด่วน • คลิกขวาเปิดเมนู • ลากย้าย/ขยาย/หมุน • ดับเบิลคลิกแก้ข้อความ • Delete ลบ'
               : `คลิกบนกระดานเพื่อวาง "${activeTool}"`}

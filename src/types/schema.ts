@@ -152,7 +152,15 @@ export type CanvasLayerType =
   | 'sticker'
   | 'path';
 
-export type LayerMask = 'none' | 'circle' | 'rounded' | 'diamond' | 'hexagon' | 'star' | 'heart';
+export type LayerMask =
+  | 'none'
+  | 'circle'
+  | 'rounded'
+  | 'triangle'
+  | 'diamond'
+  | 'hexagon'
+  | 'star'
+  | 'heart';
 
 export type LayerAnimation =
   | 'none'
