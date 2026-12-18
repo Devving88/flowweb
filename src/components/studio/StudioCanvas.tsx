@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
   ArrowDown,
   ArrowUp,
   ChevronsDown,
@@ -98,6 +104,7 @@ export function StudioCanvas({
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [drawingPoints, setDrawingPoints] = useState<Array<{ x: number; y: number }>>([]);
   const [isDragOverFile, setIsDragOverFile] = useState(false);
+  const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false });
   const [copiedStyle, setCopiedStyle] = useState<Partial<CanvasLayer> | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -136,11 +143,22 @@ export function StudioCanvas({
 
       if (state.kind === 'move') {
         state.moved = true;
+        let nextX = snapVal(state.origX + dx);
+        let nextY = snapVal(state.origY + dy);
+        // Figma-style Smart Center Alignment Guides (snap within 8px of artboard center)
+        const boardCenterX = curBoard.width / 2;
+        const boardCenterY = curBoard.height / 2;
+        const snapV = Math.abs(nextX + state.origW / 2 - boardCenterX) <= 8;
+        const snapH = Math.abs(nextY + state.origH / 2 - boardCenterY) <= 8;
+        if (snapV) nextX = Math.round(boardCenterX - state.origW / 2);
+        if (snapH) nextY = Math.round(boardCenterY - state.origH / 2);
+        setGuides({ v: snapV, h: snapH });
+
         curDispatch({
           type: 'UPDATE_LAYER',
           pageId: curPage.id,
           layerId: state.layerId,
-          patch: { x: snapVal(state.origX + dx), y: snapVal(state.origY + dy) },
+          patch: { x: nextX, y: nextY },
           recordHistory: false,
         });
       } else if (state.kind === 'resize' && state.handle) {
@@ -198,6 +216,7 @@ export function StudioCanvas({
           latestRef.current.dispatch({ type: 'PUSH_SNAPSHOT', snapshot: state.snapshot });
         }
         interactionRef.current = null;
+        setGuides({ v: false, h: false });
       }
     };
 
@@ -714,7 +733,70 @@ export function StudioCanvas({
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
+          {/* Figma-style quick 6-way Align Toolbar when a layer is selected */}
+          {selectedLayer && !selectedLayer.locked && (
+            <div className="mr-1 hidden items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5 xl:flex">
+              {(
+                [
+                  {
+                    id: 'left',
+                    title: 'ชิดซ้าย',
+                    icon: AlignStartVertical,
+                    patch: { x: 0 },
+                  },
+                  {
+                    id: 'center-h',
+                    title: 'กึ่งกลางแนวนอน',
+                    icon: AlignCenterVertical,
+                    patch: { x: Math.round((artboard.width - selectedLayer.width) / 2) },
+                  },
+                  {
+                    id: 'right',
+                    title: 'ชิดขวา',
+                    icon: AlignEndVertical,
+                    patch: { x: Math.round(artboard.width - selectedLayer.width) },
+                  },
+                  {
+                    id: 'top',
+                    title: 'ชิดบน',
+                    icon: AlignStartHorizontal,
+                    patch: { y: 0 },
+                  },
+                  {
+                    id: 'center-v',
+                    title: 'กึ่งกลางแนวตั้ง',
+                    icon: AlignCenterHorizontal,
+                    patch: { y: Math.round((artboard.height - selectedLayer.height) / 2) },
+                  },
+                  {
+                    id: 'bottom',
+                    title: 'ชิดล่าง',
+                    icon: AlignEndHorizontal,
+                    patch: { y: Math.round(artboard.height - selectedLayer.height) },
+                  },
+                ] as const
+              ).map((al) => (
+                <button
+                  key={al.id}
+                  type="button"
+                  title={al.title}
+                  onClick={() =>
+                    dispatch({
+                      type: 'UPDATE_LAYER',
+                      pageId: selectedPage.id,
+                      layerId: selectedLayer.id,
+                      patch: al.patch,
+                    })
+                  }
+                  className="rounded-md p-1.5 text-slate-300 transition hover:bg-indigo-600 hover:text-white"
+                >
+                  <al.icon className="h-3.5 w-3.5" />
+                </button>
+              ))}
+            </div>
+          )}
+
           <button
             type="button"
             disabled={!selectedLayer || selectedLayer.locked}
@@ -854,6 +936,20 @@ export function StudioCanvas({
                   backgroundSize: `${artboard.gridSize}px ${artboard.gridSize}px`,
                 }}
                 className="pointer-events-none absolute inset-0"
+              />
+            )}
+
+            {/* Figma-style Smart Center Guide Lines */}
+            {guides.v && (
+              <div
+                style={{ left: artboard.width / 2 }}
+                className="pointer-events-none absolute inset-y-0 z-50 w-[2px] -translate-x-1/2 bg-fuchsia-500 shadow-[0_0_8px_rgba(217,70,239,0.85)]"
+              />
+            )}
+            {guides.h && (
+              <div
+                style={{ top: artboard.height / 2 }}
+                className="pointer-events-none absolute inset-x-0 z-50 h-[2px] -translate-y-1/2 bg-fuchsia-500 shadow-[0_0_8px_rgba(217,70,239,0.85)]"
               />
             )}
 

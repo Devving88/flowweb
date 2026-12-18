@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, FileCode2, FolderArchive, X } from 'lucide-react';
 import { downloadProjectZip, downloadSingleFile } from '../../lib/exportZip';
-import { generateProjectFiles } from '../../lib/generator';
+import { generateProjectFiles, type ExportFormat } from '../../lib/generator';
 import { useProjectStore } from '../../store/useProjectStore';
 
 interface CodeExportModalProps {
@@ -10,7 +10,8 @@ interface CodeExportModalProps {
 
 export function CodeExportModal({ onClose }: CodeExportModalProps) {
   const { project } = useProjectStore();
-  const files = useMemo(() => generateProjectFiles(project), [project]);
+  const [format, setFormat] = useState<ExportFormat>('css');
+  const files = useMemo(() => generateProjectFiles(project, format), [project, format]);
   const [selectedFile, setSelectedFile] = useState<string>(files[0]?.filename ?? 'index.html');
   const [copied, setCopied] = useState(false);
   const [zipping, setZipping] = useState(false);
@@ -39,7 +40,7 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
   const handleDownloadZip = async () => {
     setZipping(true);
     try {
-      await downloadProjectZip(project);
+      await downloadProjectZip(project, format);
     } finally {
       setZipping(false);
     }
@@ -62,11 +63,37 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
               โค้ด HTML5 + CSS3 พร้อมใช้งาน
             </h2>
             <p className="mt-0.5 text-[13px] text-slate-300">
-              สร้างทั้งหมด {files.length} ไฟล์ ({files.filter((f) => f.language === 'html').length} หน้า HTML + styles.css)
+              สร้างทั้งหมด {files.length} ไฟล์ ({files.filter((f) => f.language === 'html').length} หน้า HTML{format === 'css' ? ' + styles.css' : ' • Tailwind CDN'})
             </p>
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Dual Export Format Switch */}
+            <div className="hidden items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-900 p-0.5 sm:flex">
+              <button
+                type="button"
+                onClick={() => setFormat('css')}
+                className={`rounded-md px-2.5 py-1.5 text-xs font-bold transition ${
+                  format === 'css'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                HTML + CSS
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormat('tailwind')}
+                className={`rounded-md px-2.5 py-1.5 text-xs font-bold transition ${
+                  format === 'tailwind'
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Tailwind CDN
+              </button>
+            </div>
+
             <button
               type="button"
               disabled={zipping}

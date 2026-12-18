@@ -801,7 +801,11 @@ export function StudioRightPanel() {
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    value={selectedLayer.fill.startsWith('#') ? selectedLayer.fill : '#4f46e5'}
+                    value={
+                      /^#[0-9a-fA-F]{6}$/.test(selectedLayer.fill)
+                        ? selectedLayer.fill
+                        : '#4f46e5'
+                    }
                     onChange={(e) => updateLayer({ fill: e.target.value })}
                     className="h-9 w-9 cursor-pointer rounded-lg border border-slate-600 bg-transparent p-0"
                   />
@@ -810,6 +814,36 @@ export function StudioRightPanel() {
                     onChange={(e) => updateLayer({ fill: e.target.value })}
                     className={`${darkInput} font-mono`}
                   />
+                </div>
+                {/* Canva/Figma-style Theme Color Swatches */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    project.theme.primary,
+                    project.theme.accent,
+                    project.theme.text,
+                    project.theme.surface,
+                    '#f43f5e',
+                    '#f59e0b',
+                    '#10b981',
+                    '#ffffff',
+                    '#0f172a',
+                    'transparent',
+                  ].map((swatch) => (
+                    <button
+                      key={swatch}
+                      type="button"
+                      title={swatch}
+                      onClick={() => updateLayer({ fill: swatch })}
+                      style={{
+                        backgroundColor: swatch === 'transparent' ? undefined : swatch,
+                      }}
+                      className={`h-6 w-6 rounded-full border transition hover:scale-110 ${
+                        swatch === 'transparent'
+                          ? 'border-dashed border-slate-400 bg-[linear-gradient(45deg,#475569_25%,transparent_25%,transparent_75%,#475569_75%)] bg-[length:6px_6px]'
+                          : 'border-white/30'
+                      } ${selectedLayer.fill === swatch ? 'ring-2 ring-indigo-400 ring-offset-2 ring-offset-[#252932]' : ''}`}
+                    />
+                  ))}
                 </div>
                 {selectedLayer.useGradient && (
                   <>

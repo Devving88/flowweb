@@ -14,11 +14,13 @@ import type {
   CanvasArtboard,
   CanvasLayer,
   CanvasLayerType,
+  FlowStickyNote,
   PageData,
   PagePosition,
   ProjectSchema,
   Section,
   SectionType,
+  StickyNoteColor,
   ThemeTokens,
 } from '../types/schema';
 
@@ -52,6 +54,9 @@ type Action =
   | { type: 'DUPLICATE_PAGE'; pageId: string }
   | { type: 'AUTO_LAYOUT_PAGES' }
   | { type: 'CLEAR_PAGE_OUTGOING_LINKS'; pageId: string }
+  | { type: 'ADD_NOTE'; position?: PagePosition; color?: StickyNoteColor; text?: string }
+  | { type: 'UPDATE_NOTE'; noteId: string; patch: Partial<Pick<FlowStickyNote, 'text' | 'color' | 'position'>>; recordHistory?: boolean }
+  | { type: 'DELETE_NOTE'; noteId: string }
   | { type: 'DELETE_PAGE'; pageId: string }
   | { type: 'UPDATE_PAGE'; pageId: string; patch: Partial<Pick<PageData, 'name' | 'slug' | 'description'>> }
   | { type: 'SET_HOME_PAGE'; pageId: string }
@@ -523,6 +528,45 @@ function reducer(state: StoreState, action: Action): StoreState {
         };
       });
       return pushHistory(state, { ...state.project, pages });
+    }
+
+    case 'ADD_NOTE': {
+      const note: FlowStickyNote = {
+        id: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        text: action.text ?? 'จดโน้ต / ไอเดียที่นี่...',
+        color: action.color ?? 'yellow',
+        position: action.position ?? { x: 100, y: 520 },
+      };
+      return pushHistory(state, {
+        ...state.project,
+        notes: [...(state.project.notes ?? []), note],
+      });
+    }
+
+    case 'UPDATE_NOTE': {
+      const existing = state.project.notes ?? [];
+      const target = existing.find((n) => n.id === action.noteId);
+      if (!target) return state;
+      if (
+        action.recordHistory &&
+        action.patch.position &&
+        action.patch.text === undefined &&
+        action.patch.color === undefined &&
+        target.position.x === action.patch.position.x &&
+        target.position.y === action.patch.position.y
+      ) {
+        return state;
+      }
+      const notes = existing.map((n) => (n.id === action.noteId ? { ...n, ...action.patch } : n));
+      if (action.recordHistory === false) {
+        return { ...state, project: stamp({ ...state.project, notes }) };
+      }
+      return pushHistory(state, { ...state.project, notes });
+    }
+
+    case 'DELETE_NOTE': {
+      const notes = (state.project.notes ?? []).filter((n) => n.id !== action.noteId);
+      return pushHistory(state, { ...state.project, notes });
     }
 
     case 'DELETE_PAGE': {

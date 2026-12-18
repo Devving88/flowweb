@@ -8,6 +8,7 @@ import {
   Paintbrush,
   Redo2,
   RotateCcw,
+  Search,
   Undo2,
   Upload,
 } from 'lucide-react';
@@ -19,11 +20,18 @@ export type WorkspaceMode = 'flow' | 'builder' | 'studio';
 interface TopBarProps {
   mode: WorkspaceMode;
   onModeChange: (mode: WorkspaceMode) => void;
+  onOpenPalette: () => void;
   onOpenPreview: () => void;
   onOpenCode: () => void;
 }
 
-export function TopBar({ mode, onModeChange, onOpenPreview, onOpenCode }: TopBarProps) {
+export function TopBar({
+  mode,
+  onModeChange,
+  onOpenPalette,
+  onOpenPreview,
+  onOpenCode,
+}: TopBarProps) {
   const { project, canUndo, canRedo, dispatch } = useProjectStore();
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(project.name);
@@ -203,6 +211,19 @@ export function TopBar({ mode, onModeChange, onOpenPreview, onOpenCode }: TopBar
         </div>
 
         <span className="mx-1 hidden h-5 w-px bg-slate-200 md:block" />
+
+        <button
+          type="button"
+          onClick={onOpenPalette}
+          title="ค้นหาคำสั่งทั้งหมด (Ctrl+K)"
+          className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 lg:flex"
+        >
+          <Search className="h-4 w-4" />
+          <span>คำสั่ง</span>
+          <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-500 ring-1 ring-slate-200">
+            Ctrl+K
+          </kbd>
+        </button>
 
         <button
           type="button"

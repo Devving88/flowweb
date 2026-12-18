@@ -258,11 +258,21 @@ export interface PageData {
   canvas?: CanvasArtboard;
 }
 
+export type StickyNoteColor = 'yellow' | 'pink' | 'blue' | 'green' | 'purple';
+
+export interface FlowStickyNote {
+  id: string;
+  text: string;
+  color: StickyNoteColor;
+  position: PagePosition;
+}
+
 export interface ProjectSchema {
   version: number;
   name: string;
   theme: ThemeTokens;
   pages: PageData[];
+  notes?: FlowStickyNote[];
   updatedAt: string;
 }
 

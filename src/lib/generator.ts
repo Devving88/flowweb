@@ -1228,7 +1228,88 @@ ${fontsLink}
 `;
 }
 
-export function generateProjectFiles(project: ProjectSchema): GeneratedFile[] {
+export type ExportFormat = 'css' | 'tailwind';
+
+export function generateTailwindPageHtml(page: PageData, project: ProjectSchema): string {
+  const { theme } = project;
+  const primary = sanitizeCssColor(theme.primary, '#4f46e5');
+  const accent = sanitizeCssColor(theme.accent, '#06b6d4');
+  const bg = sanitizeCssColor(theme.background, '#ffffff');
+  const surface = sanitizeCssColor(theme.surface, '#f8fafc');
+  const text = sanitizeCssColor(theme.text, '#0f172a');
+  const muted = sanitizeCssColor(theme.muted, '#475569');
+  const border = sanitizeCssColor(theme.border, '#e2e8f0');
+
+  const navSections = page.sections.filter((s) => s.type === 'navbar');
+  const footerSections = page.sections.filter((s) => s.type === 'footer');
+  const mainSections = page.sections.filter((s) => s.type !== 'navbar' && s.type !== 'footer');
+
+  const opts: RenderOptions = { mode: 'export' };
+  const navHtml = navSections.map((s) => renderSectionHtml(s, project.pages, opts)).join('\n    ');
+  const artboardHtml = renderArtboardHtml(page.canvas, project.pages, opts);
+  const mainHtml = mainSections.map((s) => renderSectionHtml(s, project.pages, opts)).join('\n    ');
+  const footerHtml = footerSections.map((s) => renderSectionHtml(s, project.pages, opts)).join('\n    ');
+
+  const descriptionMeta = page.description
+    ? `\n    <meta name="description" content="${escapeHtml(page.description)}" />`
+    : '';
+
+  return `<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(page.name)} — ${escapeHtml(project.name)}</title>${descriptionMeta}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              primary: '${primary}',
+              accent: '${accent}',
+              surface: '${surface}',
+              muted: '${muted}',
+              line: '${border}',
+            },
+            borderRadius: {
+              brand: '${clampNumber(theme.borderRadius, 0, 32, 14)}px',
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+${generateStylesCss(theme)}
+    </style>
+  </head>
+  <body class="antialiased" style="background:${bg};color:${text};">
+    ${navHtml}
+    <main>
+      ${artboardHtml}
+      ${mainHtml}
+    </main>
+    ${footerHtml}
+  </body>
+</html>
+`;
+}
+
+export function generateProjectFiles(
+  project: ProjectSchema,
+  format: ExportFormat = 'css',
+): GeneratedFile[] {
+  if (format === 'tailwind') {
+    return project.pages.map((page) => ({
+      filename: getPageFilename(page),
+      content: generateTailwindPageHtml(page, project),
+      language: 'html',
+    }));
+  }
+
   const cssFile: GeneratedFile = {
     filename: 'styles.css',
     content: generateStylesCss(project.theme),

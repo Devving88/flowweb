@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BuilderView } from './components/builder/BuilderView';
 import { FlowCanvas } from './components/flow/FlowCanvas';
 import { CodeExportModal } from './components/modals/CodeExportModal';
+import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
 import { PreviewModal } from './components/modals/PreviewModal';
 import { DesignStudioView } from './components/studio/DesignStudioView';
 import { TopBar, type WorkspaceMode } from './components/TopBar';
@@ -12,19 +13,27 @@ function FlowWebShell() {
   const [mode, setMode] = useState<WorkspaceMode>('flow');
   const [showPreview, setShowPreview] = useState(false);
   const [showCode, setShowCode] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
 
-  // Global Undo / Redo shortcuts across Flow, Builder, and Design Studio views
-  // Uses e.code so Ctrl+Z / Ctrl+Y still works when Windows keyboard is set to Thai
+  // Global Undo / Redo + Command Palette (Ctrl+K) across Flow, Builder, and Design Studio
+  // Uses e.code so shortcuts still work when Windows keyboard is set to Thai
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+
+      if (e.code === 'KeyK' || key === 'k') {
+        e.preventDefault();
+        setShowPalette((v) => !v);
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
         return;
       }
 
-      const key = e.key.toLowerCase();
       if (e.code === 'KeyZ' || key === 'z') {
         e.preventDefault();
         dispatch({ type: e.shiftKey ? 'REDO' : 'UNDO' });
@@ -58,6 +67,7 @@ function FlowWebShell() {
       <TopBar
         mode={mode}
         onModeChange={setMode}
+        onOpenPalette={() => setShowPalette(true)}
         onOpenPreview={() => setShowPreview(true)}
         onOpenCode={() => setShowCode(true)}
       />
@@ -85,6 +95,15 @@ function FlowWebShell() {
       )}
 
       {showCode && <CodeExportModal onClose={() => setShowCode(false)} />}
+
+      {showPalette && (
+        <CommandPaletteModal
+          onClose={() => setShowPalette(false)}
+          onModeChange={setMode}
+          onOpenPreview={() => setShowPreview(true)}
+          onOpenCode={() => setShowCode(true)}
+        />
+      )}
     </div>
   );
 }

@@ -262,4 +262,15 @@ describe('HTML5 + CSS3 generator', () => {
     expect(imported.pages[0].canvas?.layers[0].shadow.enabled).toBe(false);
     expect(imported.pages[0].canvas?.layers[0].pathPoints).toEqual([]);
   });
+
+  it('exports standalone HTML pages with Tailwind CDN and custom theme config when format=tailwind', () => {
+    const project = createStarterProject();
+    const files = generateProjectFiles(project, 'tailwind');
+
+    expect(files.some((f) => f.filename === 'styles.css')).toBe(false);
+    const home = files.find((f) => f.filename === 'index.html');
+    expect(home?.content).toContain('cdn.tailwindcss.com');
+    expect(home?.content).toContain('tailwind.config');
+    expect(home?.content).toContain("primary: '#4f46e5'");
+  });
 });

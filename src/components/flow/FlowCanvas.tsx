@@ -27,6 +27,7 @@ import {
   Plus,
   Redo2,
   Sparkles,
+  StickyNote,
   Trash2,
   Undo2,
   Unlink,
@@ -35,13 +36,17 @@ import {
 import { PAGE_TEMPLATES, type PageTemplateKey } from '../../data/blockCatalog';
 import { getPageFilename } from '../../lib/slug';
 import { useProjectStore } from '../../store/useProjectStore';
-import { extractPageLinkAnchors } from '../../types/schema';
+import { extractPageLinkAnchors, type StickyNoteColor } from '../../types/schema';
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import { FlowLinkEdge, type FlowLinkEdgeType } from './FlowLinkEdge';
 import { PageNodeCard, type FlowPageNode } from './PageNodeCard';
+import { StickyNoteCard, type FlowStickyNoteNode } from './StickyNoteCard';
+
+type FlowAnyNode = FlowPageNode | FlowStickyNoteNode;
 
 const nodeTypes = {
   pageNode: PageNodeCard,
+  stickyNote: StickyNoteCard,
 };
 
 const edgeTypes = {
@@ -92,25 +97,66 @@ function FlowCanvasInner({
     [dispatch, project.pages],
   );
 
-  const derivedNodes = useMemo<FlowPageNode[]>(
-    () =>
-      project.pages.map((page) => ({
-        id: page.id,
-        type: 'pageNode',
-        position: page.position,
-        data: {
-          page,
-          isSelected: selectedPage?.id === page.id,
-          canDelete: project.pages.length > 1,
-          targetNameMap,
-          onEditPage: onOpenBuilder,
-          onDeletePage: handleDeletePage,
-        },
-      })),
-    [project.pages, selectedPage?.id, targetNameMap, onOpenBuilder, handleDeletePage],
+  const handleNoteText = useCallback(
+    (noteId: string, text: string) => {
+      dispatch({ type: 'UPDATE_NOTE', noteId, patch: { text }, recordHistory: false });
+    },
+    [dispatch],
   );
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<FlowPageNode>(derivedNodes);
+  const handleNoteColor = useCallback(
+    (noteId: string, color: StickyNoteColor) => {
+      dispatch({ type: 'UPDATE_NOTE', noteId, patch: { color } });
+    },
+    [dispatch],
+  );
+
+  const handleDeleteNote = useCallback(
+    (noteId: string) => {
+      dispatch({ type: 'DELETE_NOTE', noteId });
+    },
+    [dispatch],
+  );
+
+  const derivedNodes = useMemo<FlowAnyNode[]>(() => {
+    const pageNodes: FlowPageNode[] = project.pages.map((page) => ({
+      id: page.id,
+      type: 'pageNode',
+      position: page.position,
+      data: {
+        page,
+        isSelected: selectedPage?.id === page.id,
+        canDelete: project.pages.length > 1,
+        targetNameMap,
+        onEditPage: onOpenBuilder,
+        onDeletePage: handleDeletePage,
+      },
+    }));
+    const noteNodes: FlowStickyNoteNode[] = (project.notes ?? []).map((note) => ({
+      id: note.id,
+      type: 'stickyNote',
+      position: note.position,
+      data: {
+        note,
+        onChangeText: handleNoteText,
+        onChangeColor: handleNoteColor,
+        onDelete: handleDeleteNote,
+      },
+    }));
+    return [...pageNodes, ...noteNodes];
+  }, [
+    project.pages,
+    project.notes,
+    selectedPage?.id,
+    targetNameMap,
+    onOpenBuilder,
+    handleDeletePage,
+    handleNoteText,
+    handleNoteColor,
+    handleDeleteNote,
+  ]);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<FlowAnyNode>(derivedNodes);
 
   useEffect(() => {
     setNodes(derivedNodes);
@@ -193,7 +239,7 @@ function FlowCanvasInner({
   const lastDragPosRef = useRef<Record<string, { x: number; y: number }>>({});
 
   const handleNodesChange = useCallback(
-    (changes: NodeChange<FlowPageNode>[]) => {
+    (changes: NodeChange<FlowAnyNode>[]) => {
       onNodesChange(changes);
       for (const change of changes) {
         if (change.type === 'position') {
@@ -206,19 +252,29 @@ function FlowCanvasInner({
           if (change.dragging === false) {
             const finalPos = lastDragPosRef.current[change.id];
             if (finalPos) {
-              dispatch({
-                type: 'MOVE_PAGE',
-                pageId: change.id,
-                position: finalPos,
-                recordHistory: true,
-              });
+              const isNote = (project.notes ?? []).some((n) => n.id === change.id);
+              if (isNote) {
+                dispatch({
+                  type: 'UPDATE_NOTE',
+                  noteId: change.id,
+                  patch: { position: finalPos },
+                  recordHistory: true,
+                });
+              } else {
+                dispatch({
+                  type: 'MOVE_PAGE',
+                  pageId: change.id,
+                  position: finalPos,
+                  recordHistory: true,
+                });
+              }
               delete lastDragPosRef.current[change.id];
             }
           }
         }
       }
     },
-    [dispatch, onNodesChange],
+    [dispatch, onNodesChange, project.notes],
   );
 
   const handleConnect = useCallback(
@@ -300,7 +356,26 @@ function FlowCanvasInner({
   );
 
   const handleNodeContextMenu = useCallback(
-    (e: React.MouseEvent, node: FlowPageNode) => {
+    (e: React.MouseEvent, node: FlowAnyNode) => {
+      if (node.type === 'stickyNote') {
+        e.preventDefault();
+        e.stopPropagation();
+        setContextMenu({
+          x: e.clientX,
+          y: e.clientY,
+          items: [
+            { id: 'hdr', header: 'Sticky Note' },
+            {
+              id: 'del-note',
+              label: 'ลบโน้ตนี้',
+              icon: <Trash2 className="h-4 w-4" />,
+              danger: true,
+              onSelect: () => dispatch({ type: 'DELETE_NOTE', noteId: node.id }),
+            },
+          ],
+        });
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       const page = project.pages.find((p) => p.id === node.id);
@@ -447,6 +522,12 @@ function FlowCanvasInner({
             icon: <FilePlus2 className="h-3.5 w-3.5" />,
             onSelect: () => handleAddPage(tpl.key, roundedPos),
           })),
+          {
+            id: 'add-note',
+            label: 'เพิ่มโน้ตแปะไอเดีย (Sticky Note)',
+            icon: <StickyNote className="h-3.5 w-3.5" />,
+            onSelect: () => dispatch({ type: 'ADD_NOTE', position: roundedPos }),
+          },
           { id: 'div-1', divider: true },
           {
             id: 'auto-layout',
@@ -545,8 +626,8 @@ function FlowCanvasInner({
         />
       </ReactFlow>
 
-      {/* Add Page Floating Toolbar */}
-      <div className="absolute left-4 top-4 z-20">
+      {/* Add Page & Sticky Note Floating Toolbar */}
+      <div className="absolute left-4 top-4 z-20 flex items-start gap-2">
         <div className="relative">
           <button
             type="button"
@@ -588,6 +669,20 @@ function FlowCanvasInner({
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            dispatch({
+              type: 'ADD_NOTE',
+              position: { x: 120 + (project.notes?.length ?? 0) * 30, y: 500 },
+            })
+          }
+          className="flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-100 px-3.5 py-2.5 text-sm font-bold text-amber-950 shadow-md transition hover:bg-amber-200"
+        >
+          <StickyNote className="h-4 w-4" />
+          <span>เพิ่มโน้ต</span>
+        </button>
       </div>
 
       {/* Helpful usage tip */}

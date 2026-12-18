@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import { DEFAULT_FILTERS, DEFAULT_SHADOW } from '../data/canvasCatalog';
 import type { ProjectSchema } from '../types/schema';
-import { generateProjectFiles } from './generator';
+import { generateProjectFiles, type ExportFormat } from './generator';
 import { ensureUniqueSlug, toSlug } from './slug';
 
 function triggerDownload(blob: Blob, filename: string): void {
@@ -20,9 +20,12 @@ export function downloadSingleFile(filename: string, content: string, mimeType =
   triggerDownload(blob, filename);
 }
 
-export async function downloadProjectZip(project: ProjectSchema): Promise<void> {
+export async function downloadProjectZip(
+  project: ProjectSchema,
+  format: ExportFormat = 'css',
+): Promise<void> {
   const zip = new JSZip();
-  const files = generateProjectFiles(project);
+  const files = generateProjectFiles(project, format);
 
   for (const file of files) {
     zip.file(file.filename, file.content);
