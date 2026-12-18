@@ -9,7 +9,7 @@ interface BuilderViewProps {
 export function BuilderView({ onOpenStudio }: BuilderViewProps) {
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
-      <BlockPalette />
+      <BlockPalette onOpenStudio={onOpenStudio} />
       <SectionCanvas onOpenStudio={onOpenStudio} />
       <InspectorPanel />
     </div>

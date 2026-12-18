@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Megaphone,
   MessageSquare,
+  Paintbrush,
   PanelBottom,
   PanelTop,
   Plus,
@@ -44,7 +45,11 @@ const SECTION_LABELS: Record<SectionType, string> = {
   footer: 'Footer',
 };
 
-export function BlockPalette() {
+interface BlockPaletteProps {
+  onOpenStudio?: () => void;
+}
+
+export function BlockPalette({ onOpenStudio }: BlockPaletteProps) {
   const { project, selectedPage, selectedSection, dispatch } = useProjectStore();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -298,6 +303,25 @@ export function BlockPalette() {
           เพิ่มบล็อก (Section)
         </h2>
         <div className="grid grid-cols-1 gap-1.5">
+          {onOpenStudio && (
+            <button
+              type="button"
+              onClick={onOpenStudio}
+              className="group mb-1 flex items-center gap-2.5 rounded-xl border border-violet-300 bg-gradient-to-r from-violet-50 to-indigo-50 p-2.5 text-left transition hover:border-violet-500 hover:from-violet-100 hover:to-indigo-100"
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-xs">
+                <Paintbrush className="h-4 w-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-bold text-violet-950">สตูดิโออิสระ (3D / PS)</div>
+                <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-violet-700">
+                  {selectedPage.canvas?.enabled
+                    ? `แก้ไข Artboard (${selectedPage.canvas.layers.filter((l) => l.visible).length} Layers)`
+                    : 'กดเพื่อสร้าง/ตกแต่งแบบอิสระ'}
+                </p>
+              </div>
+            </button>
+          )}
           {BLOCK_CATALOG.map((block) => {
             const Icon = BLOCK_ICONS[block.type];
             return (

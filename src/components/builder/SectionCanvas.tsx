@@ -228,10 +228,10 @@ export function SectionCanvas({ onOpenStudio }: SectionCanvasProps) {
               type="button"
               onClick={onOpenStudio}
               title="เปิดหน้านี้ในสตูดิโออิสระเพื่อแต่งกราฟิก/3D/อนิเมชัน"
-              className="mr-1 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-violet-500"
+              className="mr-1 inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:from-violet-500 hover:to-indigo-500"
             >
-              <Paintbrush className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">สตูดิโออิสระ</span>
+              <Paintbrush className="h-3.5 w-3.5 shrink-0" />
+              <span className="whitespace-nowrap">สตูดิโออิสระ</span>
               {selectedPage.canvas?.enabled &&
                 selectedPage.canvas.layers.some((l) => l.visible) && (
                   <span className="rounded bg-white/20 px-1 font-mono text-[10px]">

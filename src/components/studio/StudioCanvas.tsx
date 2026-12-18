@@ -873,8 +873,8 @@ export function StudioCanvas({
               title="ดู Artboard นี้ซ้อนอยู่จริงในหน้าแต่งหน้าเว็บ"
               className="flex items-center gap-1.5 rounded-lg border border-indigo-400/40 bg-indigo-500/20 px-2.5 py-1.5 text-xs font-bold text-indigo-200 transition hover:bg-indigo-600 hover:text-white"
             >
-              <LayoutTemplate className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">ดูในหน้าเว็บ</span>
+              <LayoutTemplate className="h-3.5 w-3.5 shrink-0" />
+              <span className="whitespace-nowrap">ดูในหน้าเว็บ</span>
             </button>
           )}
         </div>
