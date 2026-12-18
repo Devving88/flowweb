@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BuilderView } from './components/builder/BuilderView';
 import { FlowCanvas } from './components/flow/FlowCanvas';
 import { CodeExportModal } from './components/modals/CodeExportModal';
@@ -12,6 +12,31 @@ function FlowWebShell() {
   const [mode, setMode] = useState<WorkspaceMode>('flow');
   const [showPreview, setShowPreview] = useState(false);
   const [showCode, setShowCode] = useState(false);
+
+  // Global Undo / Redo shortcuts across Flow, Builder, and Design Studio views
+  // Uses e.code so Ctrl+Z / Ctrl+Y still works when Windows keyboard is set to Thai
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (e.code === 'KeyZ' || key === 'z') {
+        e.preventDefault();
+        dispatch({ type: e.shiftKey ? 'REDO' : 'UNDO' });
+      } else if (e.code === 'KeyY' || key === 'y') {
+        e.preventDefault();
+        dispatch({ type: 'REDO' });
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dispatch]);
 
   const handleOpenBuilder = (pageId: string) => {
     dispatch({ type: 'SELECT_PAGE', pageId });

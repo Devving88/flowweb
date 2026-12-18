@@ -32,21 +32,12 @@ export function DesignStudioView() {
 
       const key = e.key.toLowerCase();
 
-      if ((e.ctrlKey || e.metaKey) && key === 'z') {
-        e.preventDefault();
-        dispatch({ type: e.shiftKey ? 'REDO' : 'UNDO' });
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && key === 'y') {
-        e.preventDefault();
-        dispatch({ type: 'REDO' });
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && key === 'd' && selectedPage && selectedLayer) {
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyD' || key === 'd') && selectedPage && selectedLayer) {
         e.preventDefault();
         dispatch({ type: 'DUPLICATE_LAYER', pageId: selectedPage.id, layerId: selectedLayer.id });
         return;
       }
+      if (e.ctrlKey || e.metaKey) return;
 
       if (key === 'v') setActiveTool('select');
       else if (key === 't') setActiveTool('text');

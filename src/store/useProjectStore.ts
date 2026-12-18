@@ -469,6 +469,13 @@ function reducer(state: StoreState, action: Action): StoreState {
     }
 
     case 'MOVE_PAGE': {
+      const target = state.project.pages.find((p) => p.id === action.pageId);
+      if (
+        !target ||
+        (target.position.x === action.position.x && target.position.y === action.position.y)
+      ) {
+        return state;
+      }
       const pages = state.project.pages.map((p) =>
         p.id === action.pageId ? { ...p, position: action.position } : p,
       );
