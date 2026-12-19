@@ -280,7 +280,11 @@ export interface CanvasLayer {
   // Interactive link (exports real <a> tag!)
   targetPageId?: string;
   externalUrl?: string;
+  // Grouping support (layers sharing the same groupId move together)
+  groupId?: string;
 }
+
+export type ArtboardPlacement = 'top' | 'replace-hero' | 'bottom';
 
 export interface CanvasArtboard {
   enabled: boolean;
@@ -294,6 +298,7 @@ export interface CanvasArtboard {
   showGrid: boolean;
   snapToGrid: boolean;
   mobileScale?: 'fit' | 'tall';
+  placement?: ArtboardPlacement;
   layers: CanvasLayer[];
 }
 
@@ -326,6 +331,8 @@ export interface ProjectSchema {
   notes?: FlowStickyNote[];
   customCss?: string;
   customJs?: string;
+  faviconUrl?: string;
+  ogImageUrl?: string;
   updatedAt: string;
 }
 

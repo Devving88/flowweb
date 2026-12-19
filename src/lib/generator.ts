@@ -47,6 +47,8 @@ export interface RenderOptions {
   previewBridge?: boolean;
   /** Highlight a specific section ID in builder preview. */
   selectedSectionId?: string | null;
+  /** When true, marks Studio artboard layers with data-layer-id/name for builder click/context menu. */
+  markLayerIds?: boolean;
 }
 
 function clampNumber(value: number, min: number, max: number, fallback: number): number {
@@ -203,9 +205,10 @@ a {
 
 /* Navbar */
 .fw-navbar {
-  background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 94%, transparent);
   border-bottom: 1px solid var(--color-border);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(8px);
+  transform: translateZ(0);
   z-index: 40;
 }
 
@@ -624,6 +627,7 @@ main {
   margin: 0 auto;
   overflow: hidden;
   container-type: inline-size;
+  contain: layout style paint;
 }
 
 .fw-layer {
@@ -686,11 +690,11 @@ main {
   75% { rotate: 6deg; }
 }
 
-.fw-anim-float { animation: fw-float 3.2s ease-in-out infinite; }
-.fw-anim-pulse { animation: fw-pulse 2s ease-in-out infinite; }
-.fw-anim-spin { animation: fw-spin 10s linear infinite; }
-.fw-anim-bounce { animation: fw-bounce 1.8s ease-in-out infinite; }
-.fw-anim-wiggle { animation: fw-wiggle 1.8s ease-in-out infinite; }
+.fw-anim-float { animation: fw-float 3.2s ease-in-out infinite; will-change: translate; }
+.fw-anim-pulse { animation: fw-pulse 2s ease-in-out infinite; will-change: scale; }
+.fw-anim-spin { animation: fw-spin 10s linear infinite; will-change: rotate; }
+.fw-anim-bounce { animation: fw-bounce 1.8s ease-in-out infinite; will-change: translate; }
+.fw-anim-wiggle { animation: fw-wiggle 1.8s ease-in-out infinite; will-change: rotate; }
 
 @keyframes fw-flip3d {
   0% { transform: perspective(800px) rotateY(0deg); }
@@ -708,8 +712,8 @@ main {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.72; }
 }
-.fw-anim-flip3d { animation: fw-flip3d 5s linear infinite; transform-style: preserve-3d; }
-.fw-anim-tilt3d { animation: fw-tilt3d 4s ease-in-out infinite; transform-style: preserve-3d; }
+.fw-anim-flip3d { animation: fw-flip3d 5s linear infinite; transform-style: preserve-3d; will-change: transform; }
+.fw-anim-tilt3d { animation: fw-tilt3d 4s ease-in-out infinite; transform-style: preserve-3d; will-change: transform; }
 .fw-anim-glow { animation: fw-glow 2.4s ease-in-out infinite; }
 .fw-anim-shimmer { animation: fw-shimmer 2.2s ease-in-out infinite; }
 
@@ -1109,9 +1113,17 @@ const PREVIEW_BRIDGE_SCRIPT = `<script>
       window.parent.postMessage({ type: 'fw-navigate', pageId: link.getAttribute('data-fw-page-id') }, '*');
       return;
     }
-    var plainLink = e.target.closest('a[href="#"]');
-    if (plainLink) {
-      e.preventDefault();
+    var extLink = e.target.closest('a[href]');
+    if (extLink) {
+      var rawHref = extLink.getAttribute('href') || '';
+      if (new RegExp('^https?://', 'i').test(rawHref)) {
+        e.preventDefault();
+        window.parent.postMessage({ type: 'fw-open-external', url: rawHref }, '*');
+        return;
+      }
+      if (rawHref === '#') {
+        e.preventDefault();
+      }
     }
   });
   document.addEventListener('submit', function (e) {
@@ -1208,15 +1220,19 @@ function renderCanvasLayer(
     .filter(Boolean)
     .join(' ');
 
+  const layerMarker = options.markLayerIds
+    ? ` data-layer-id="${escapeHtml(layer.id)}" data-layer-name="${escapeHtml(layer.name)}"`
+    : '';
+
   const wrapIfLinked = (innerHtml: string, extraClass = '') => {
     const classes = [extraClass, motionClasses].filter(Boolean).join(' ');
     if (layer.type === 'button') {
-      return `<a class="fw-layer fw-layer-button ${classes}" href="${escapeHtml(href || '#')}"${dataAttr} style="${escapeHtml(baseStyles.join(';'))}">${innerHtml}</a>`;
+      return `<a class="fw-layer fw-layer-button ${classes}" href="${escapeHtml(href || '#')}"${dataAttr}${layerMarker} style="${escapeHtml(baseStyles.join(';'))}">${innerHtml}</a>`;
     }
     if (href) {
-      return `<a class="fw-layer ${classes}" href="${escapeHtml(href)}"${dataAttr} style="${escapeHtml(baseStyles.join(';'))}">${innerHtml}</a>`;
+      return `<a class="fw-layer ${classes}" href="${escapeHtml(href)}"${dataAttr}${layerMarker} style="${escapeHtml(baseStyles.join(';'))}">${innerHtml}</a>`;
     }
-    return `<div class="fw-layer ${classes}" style="${escapeHtml(baseStyles.join(';'))}">${innerHtml}</div>`;
+    return `<div class="fw-layer ${classes}"${layerMarker} style="${escapeHtml(baseStyles.join(';'))}">${innerHtml}</div>`;
   };
 
   switch (layer.type) {
@@ -1276,7 +1292,7 @@ function renderCanvasLayer(
       if (!d) return '';
       const strokeW = Math.max(1, layer.strokeWidth || 4);
       const svg = `<svg viewBox="0 0 ${Math.max(1, layer.width)} ${Math.max(1, layer.height)}" style="width:100%;height:100%;overflow:visible;" preserveAspectRatio="none"><path d="${escapeHtml(d)}" fill="none" stroke="${escapeHtml(sanitizeCssColor(layer.strokeColor, '#4f46e5'))}" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
-      return `<div class="fw-layer ${motionClasses}" style="${escapeHtml(baseStyles.join(';'))}">${svg}</div>`;
+      return `<div class="fw-layer ${motionClasses}"${layerMarker} style="${escapeHtml(baseStyles.join(';'))}">${svg}</div>`;
     }
     case 'rect':
     case 'circle':
@@ -1317,12 +1333,19 @@ export function generatePageHtml(
 ): string {
   const navSections = page.sections.filter((s) => s.type === 'navbar');
   const footerSections = page.sections.filter((s) => s.type === 'footer');
-  const mainSections = page.sections.filter((s) => s.type !== 'navbar' && s.type !== 'footer');
+  const artboardHtml = renderArtboardHtml(page.canvas, project.pages, options);
+  const placement = page.canvas?.placement ?? 'top';
+  const hasVisibleArtboard = Boolean(artboardHtml);
+  const mainSections = page.sections.filter(
+    (s) =>
+      s.type !== 'navbar' &&
+      s.type !== 'footer' &&
+      !(hasVisibleArtboard && placement === 'replace-hero' && s.type === 'hero'),
+  );
 
   const navHtml = navSections
     .map((s) => renderSectionHtml(s, project.pages, options, page.id))
     .join('\n    ');
-  const artboardHtml = renderArtboardHtml(page.canvas, project.pages, options);
   const mainHtml = mainSections
     .map((s) => renderSectionHtml(s, project.pages, options, page.id))
     .join('\n    ');
@@ -1341,6 +1364,13 @@ export function generatePageHtml(
   const descriptionMeta = page.description
     ? `\n    <meta name="description" content="${escapeHtml(page.description)}" />`
     : '';
+  const faviconMeta = project.faviconUrl?.trim()
+    ? `\n    <link rel="icon" href="${escapeHtml(sanitizeUrl(project.faviconUrl.trim()))}" />`
+    : '';
+  const ogImageMeta = project.ogImageUrl?.trim()
+    ? `\n    <meta property="og:image" content="${escapeHtml(sanitizeUrl(project.ogImageUrl.trim()))}" />`
+    : '';
+  const ogTitleMeta = `\n    <meta property="og:title" content="${escapeHtml(page.name)} — ${escapeHtml(project.name)}" />`;
 
   const customScript =
     options.mode === 'export' && project.customJs?.trim()
@@ -1352,20 +1382,24 @@ export function generatePageHtml(
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="${GOOGLE_FONTS_LINK}" rel="stylesheet" />`;
 
+  const mainBody =
+    placement === 'bottom'
+      ? `${mainHtml}\n      ${artboardHtml}`
+      : `${artboardHtml}\n      ${mainHtml}`;
+
   return `<!doctype html>
 <html lang="th">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${escapeHtml(page.name)} — ${escapeHtml(project.name)}</title>${descriptionMeta}
+    <title>${escapeHtml(page.name)} — ${escapeHtml(project.name)}</title>${descriptionMeta}${ogTitleMeta}${faviconMeta}${ogImageMeta}
 ${fontsLink}
     ${headStyle}
   </head>
   <body>
     ${navHtml}
     <main>
-      ${artboardHtml}
-      ${mainHtml}
+      ${mainBody}
     </main>
     ${footerHtml}${customScript}${bridge}
   </body>
@@ -1385,15 +1419,22 @@ export function generateTailwindPageHtml(page: PageData, project: ProjectSchema)
   const muted = sanitizeCssColor(theme.muted, '#475569');
   const border = sanitizeCssColor(theme.border, '#e2e8f0');
 
+  const opts: RenderOptions = { mode: 'export' };
   const navSections = page.sections.filter((s) => s.type === 'navbar');
   const footerSections = page.sections.filter((s) => s.type === 'footer');
-  const mainSections = page.sections.filter((s) => s.type !== 'navbar' && s.type !== 'footer');
+  const artboardHtml = renderArtboardHtml(page.canvas, project.pages, opts);
+  const placement = page.canvas?.placement ?? 'top';
+  const hasVisibleArtboard = Boolean(artboardHtml);
+  const mainSections = page.sections.filter(
+    (s) =>
+      s.type !== 'navbar' &&
+      s.type !== 'footer' &&
+      !(hasVisibleArtboard && placement === 'replace-hero' && s.type === 'hero'),
+  );
 
-  const opts: RenderOptions = { mode: 'export' };
   const navHtml = navSections
     .map((s) => renderSectionHtml(s, project.pages, opts, page.id))
     .join('\n    ');
-  const artboardHtml = renderArtboardHtml(page.canvas, project.pages, opts);
   const mainHtml = mainSections
     .map((s) => renderSectionHtml(s, project.pages, opts, page.id))
     .join('\n    ');
@@ -1411,13 +1452,25 @@ export function generateTailwindPageHtml(page: PageData, project: ProjectSchema)
   const descriptionMeta = page.description
     ? `\n    <meta name="description" content="${escapeHtml(page.description)}" />`
     : '';
+  const faviconMeta = project.faviconUrl?.trim()
+    ? `\n    <link rel="icon" href="${escapeHtml(sanitizeUrl(project.faviconUrl.trim()))}" />`
+    : '';
+  const ogImageMeta = project.ogImageUrl?.trim()
+    ? `\n    <meta property="og:image" content="${escapeHtml(sanitizeUrl(project.ogImageUrl.trim()))}" />`
+    : '';
+  const ogTitleMeta = `\n    <meta property="og:title" content="${escapeHtml(page.name)} — ${escapeHtml(project.name)}" />`;
+
+  const mainBody =
+    placement === 'bottom'
+      ? `${mainHtml}\n      ${artboardHtml}`
+      : `${artboardHtml}\n      ${mainHtml}`;
 
   return `<!doctype html>
 <html lang="th">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${escapeHtml(page.name)} — ${escapeHtml(project.name)}</title>${descriptionMeta}
+    <title>${escapeHtml(page.name)} — ${escapeHtml(project.name)}</title>${descriptionMeta}${ogTitleMeta}${faviconMeta}${ogImageMeta}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="${GOOGLE_FONTS_LINK}" rel="stylesheet" />
@@ -1447,8 +1500,7 @@ ${generateStylesCss(theme)}${safeCustomCss}
   <body class="antialiased" style="background:${bg};color:${text};">
     ${navHtml}
     <main>
-      ${artboardHtml}
-      ${mainHtml}
+      ${mainBody}
     </main>
     ${footerHtml}${customScript}
   </body>

@@ -1,5 +1,5 @@
 import { createSection } from '../data/blockCatalog';
-import { createStarterArtboard } from '../data/canvasCatalog';
+import { createArtboardFromPage } from '../data/canvasCatalog';
 import { THEME_PRESETS } from '../data/themePresets';
 import { createId, ensureUniqueSlug, sanitizeCssColor } from './slug';
 import type { PageData, ProjectSchema, Section } from '../types/schema';
@@ -213,7 +213,7 @@ export function generateProjectFromPrompt(prompt: string, requestedPages = 4): P
     sections.push(makeFooter(navSummary));
 
     const cols = 2;
-    return {
+    const basePage: PageData = {
       id: d.id,
       name: d.name,
       slug,
@@ -224,7 +224,10 @@ export function generateProjectFromPrompt(prompt: string, requestedPages = 4): P
         y: 60 + Math.floor(idx / cols) * 560,
       },
       sections,
-      canvas: d.isHome ? createStarterArtboard(bp.artboardTemplate, servicesId) : undefined,
+    };
+    return {
+      ...basePage,
+      canvas: d.isHome ? createArtboardFromPage(basePage, theme) : undefined,
     };
   });
 

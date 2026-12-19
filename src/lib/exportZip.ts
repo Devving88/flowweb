@@ -1,8 +1,50 @@
 import JSZip from 'jszip';
 import { DEFAULT_FILTERS, DEFAULT_SHADOW } from '../data/canvasCatalog';
-import type { ProjectSchema } from '../types/schema';
+import type { GeneratedFile, ProjectSchema } from '../types/schema';
 import { generateProjectFiles, type ExportFormat } from './generator';
 import { ensureUniqueSlug, toSlug } from './slug';
+
+export interface ExtractedAsset {
+  path: string;
+  base64: string;
+}
+
+const MIME_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+};
+
+/** Extract embedded data:image/video base64 URIs from HTML files into assets/ files for lean ZIP export. */
+export function extractBase64Assets(files: GeneratedFile[]): {
+  files: GeneratedFile[];
+  assets: ExtractedAsset[];
+} {
+  const seen = new Map<string, string>();
+  const assets: ExtractedAsset[] = [];
+  const dataUriRegex = /data:((?:image|video)\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)/g;
+
+  const updatedFiles = files.map((file) => {
+    if (file.language !== 'html') return file;
+    const content = file.content.replace(dataUriRegex, (fullMatch, mime: string, base64: string) => {
+      const existing = seen.get(fullMatch);
+      if (existing) return existing;
+      const ext = MIME_EXT[mime.toLowerCase()] ?? 'bin';
+      const path = `assets/media-${assets.length + 1}.${ext}`;
+      seen.set(fullMatch, path);
+      assets.push({ path, base64 });
+      return path;
+    });
+    return { ...file, content };
+  });
+
+  return { files: updatedFiles, assets };
+}
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -25,10 +67,14 @@ export async function downloadProjectZip(
   format: ExportFormat = 'css',
 ): Promise<void> {
   const zip = new JSZip();
-  const files = generateProjectFiles(project, format);
+  const rawFiles = generateProjectFiles(project, format);
+  const { files, assets } = extractBase64Assets(rawFiles);
 
   for (const file of files) {
     zip.file(file.filename, file.content);
+  }
+  for (const asset of assets) {
+    zip.file(asset.path, asset.base64, { base64: true });
   }
 
   const deployWorkflow = `name: Deploy to GitHub Pages
@@ -140,6 +186,21 @@ export function parseProjectJson(raw: string): ProjectSchema {
     name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'Imported Project',
     theme: parsed.theme,
     pages: normalizedPages,
+    notes: Array.isArray(parsed.notes)
+      ? parsed.notes.filter(
+          (n) =>
+            n &&
+            typeof n.id === 'string' &&
+            typeof n.text === 'string' &&
+            n.position &&
+            typeof n.position.x === 'number' &&
+            typeof n.position.y === 'number',
+        )
+      : undefined,
+    customCss: typeof parsed.customCss === 'string' ? parsed.customCss : undefined,
+    customJs: typeof parsed.customJs === 'string' ? parsed.customJs : undefined,
+    faviconUrl: typeof parsed.faviconUrl === 'string' ? parsed.faviconUrl : undefined,
+    ogImageUrl: typeof parsed.ogImageUrl === 'string' ? parsed.ogImageUrl : undefined,
     updatedAt: new Date().toISOString(),
   };
 }

@@ -13,6 +13,7 @@ import {
   Circle,
   ClipboardPaste,
   Copy,
+  Crosshair,
   Download,
   Eye,
   EyeOff,
@@ -23,6 +24,7 @@ import {
   Magnet,
   Maximize2,
   Minus,
+  Monitor,
   Paintbrush,
   Palette,
   Play,
@@ -31,8 +33,10 @@ import {
   RotateCcw,
   RotateCw,
   Ruler,
+  Smartphone,
   Sparkles,
   Square,
+  Tablet,
   Trash2,
   Type,
   Undo2,
@@ -46,10 +50,12 @@ import {
   buildBackgroundCss,
   buildClipPathCss,
   buildFilterCss,
+  buildLayerPercentBox,
   buildShadowCss,
   buildSvgPathD,
   buildTextShadowCss,
   buildTransformCss,
+  computeLayerRotatedBounds,
   getAnimationClass,
   getEntranceClass,
   getHoverClass,
@@ -104,6 +110,218 @@ const RESIZE_HANDLES: Array<{ id: ResizeHandle; cls: string; cursor: string }> =
   { id: 'w', cls: 'top-1/2 -left-1.5 -translate-y-1/2', cursor: 'ew-resize' },
 ];
 
+interface SmartGuideLine {
+  axis: 'v' | 'h';
+  pos: number;
+  from: number;
+  to: number;
+  kind: 'center' | 'layer';
+}
+
+interface SnapBadge {
+  x: number;
+  y: number;
+  text: string;
+}
+
+const SNAP_THRESHOLD = 6;
+
+function computeSmartMoveGuides(
+  rect: { x: number; y: number; w: number; h: number },
+  others: CanvasLayer[],
+  boardW: number,
+  boardH: number,
+): { snappedX: number | null; snappedY: number | null; lines: SmartGuideLine[]; labels: string[] } {
+  const vTargets: Array<{ pos: number; from: number; to: number; kind: 'center' | 'layer' }> = [
+    { pos: boardW / 2, from: 0, to: boardH, kind: 'center' },
+    { pos: 0, from: 0, to: boardH, kind: 'center' },
+    { pos: boardW, from: 0, to: boardH, kind: 'center' },
+  ];
+  const hTargets: Array<{ pos: number; from: number; to: number; kind: 'center' | 'layer' }> = [
+    { pos: boardH / 2, from: 0, to: boardW, kind: 'center' },
+    { pos: 0, from: 0, to: boardW, kind: 'center' },
+    { pos: boardH, from: 0, to: boardW, kind: 'center' },
+  ];
+
+  for (const l of others) {
+    const lx1 = l.x;
+    const lxMid = l.x + l.width / 2;
+    const lx2 = l.x + l.width;
+    const ly1 = l.y;
+    const lyMid = l.y + l.height / 2;
+    const ly2 = l.y + l.height;
+    vTargets.push(
+      { pos: lx1, from: ly1, to: ly2, kind: 'layer' },
+      { pos: lxMid, from: ly1, to: ly2, kind: 'layer' },
+      { pos: lx2, from: ly1, to: ly2, kind: 'layer' },
+    );
+    hTargets.push(
+      { pos: ly1, from: lx1, to: lx2, kind: 'layer' },
+      { pos: lyMid, from: lx1, to: lx2, kind: 'layer' },
+      { pos: ly2, from: lx1, to: lx2, kind: 'layer' },
+    );
+  }
+
+  const myXs = [
+    { offset: 0, val: rect.x },
+    { offset: rect.w / 2, val: rect.x + rect.w / 2 },
+    { offset: rect.w, val: rect.x + rect.w },
+  ];
+  const myYs = [
+    { offset: 0, val: rect.y },
+    { offset: rect.h / 2, val: rect.y + rect.h / 2 },
+    { offset: rect.h, val: rect.y + rect.h },
+  ];
+
+  let bestDx = Infinity;
+  let snappedX: number | null = null;
+  for (const mine of myXs) {
+    for (const t of vTargets) {
+      const dist = t.pos - mine.val;
+      if (Math.abs(dist) <= SNAP_THRESHOLD && Math.abs(dist) < Math.abs(bestDx)) {
+        bestDx = dist;
+        snappedX = Math.round(t.pos - mine.offset);
+      }
+    }
+  }
+
+  let bestDy = Infinity;
+  let snappedY: number | null = null;
+  for (const mine of myYs) {
+    for (const t of hTargets) {
+      const dist = t.pos - mine.val;
+      if (Math.abs(dist) <= SNAP_THRESHOLD && Math.abs(dist) < Math.abs(bestDy)) {
+        bestDy = dist;
+        snappedY = Math.round(t.pos - mine.offset);
+      }
+    }
+  }
+
+  const finalX = snappedX ?? rect.x;
+  const finalY = snappedY ?? rect.y;
+  const lines: SmartGuideLine[] = [];
+  const labels: string[] = [];
+
+  if (snappedX !== null) {
+    const checkXs = [finalX, finalX + rect.w / 2, finalX + rect.w];
+    let hitBoardCenter = false;
+    for (const t of vTargets) {
+      if (checkXs.some((cx) => Math.abs(cx - t.pos) <= 0.75)) {
+        if (t.kind === 'center') {
+          if (Math.abs(t.pos - boardW / 2) <= 0.75) hitBoardCenter = true;
+          lines.push({ axis: 'v', pos: t.pos, from: 0, to: boardH, kind: 'center' });
+        } else {
+          lines.push({
+            axis: 'v',
+            pos: t.pos,
+            from: Math.min(finalY, t.from),
+            to: Math.max(finalY + rect.h, t.to),
+            kind: 'layer',
+          });
+        }
+      }
+    }
+    if (hitBoardCenter) labels.push('กลาง ↔');
+  }
+
+  if (snappedY !== null) {
+    const checkYs = [finalY, finalY + rect.h / 2, finalY + rect.h];
+    let hitBoardCenter = false;
+    for (const t of hTargets) {
+      if (checkYs.some((cy) => Math.abs(cy - t.pos) <= 0.75)) {
+        if (t.kind === 'center') {
+          if (Math.abs(t.pos - boardH / 2) <= 0.75) hitBoardCenter = true;
+          lines.push({ axis: 'h', pos: t.pos, from: 0, to: boardW, kind: 'center' });
+        } else {
+          lines.push({
+            axis: 'h',
+            pos: t.pos,
+            from: Math.min(finalX, t.from),
+            to: Math.max(finalX + rect.w, t.to),
+            kind: 'layer',
+          });
+        }
+      }
+    }
+    if (hitBoardCenter) labels.push('กลาง ↕');
+  }
+
+  // Deduplicate identical guide spans
+  const uniqueLines = lines.filter(
+    (line, idx, arr) =>
+      arr.findIndex(
+        (other) =>
+          other.axis === line.axis &&
+          Math.abs(other.pos - line.pos) < 0.5 &&
+          Math.abs(other.from - line.from) < 0.5 &&
+          Math.abs(other.to - line.to) < 0.5 &&
+          other.kind === line.kind,
+      ) === idx,
+  );
+
+  return { snappedX, snappedY, lines: uniqueLines, labels };
+}
+
+interface SpacingIndicator {
+  axis: 'h' | 'v';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  distance: number;
+}
+
+function computeSpacingIndicators(
+  rect: { x: number; y: number; w: number; h: number },
+  others: CanvasLayer[],
+): SpacingIndicator[] {
+  const result: SpacingIndicator[] = [];
+  let bestH: SpacingIndicator | null = null;
+  let bestV: SpacingIndicator | null = null;
+
+  for (const o of others) {
+    // Horizontal gap when vertically overlapping
+    const yOverlapStart = Math.max(rect.y, o.y);
+    const yOverlapEnd = Math.min(rect.y + rect.h, o.y + o.height);
+    if (yOverlapEnd > yOverlapStart) {
+      const midY = (yOverlapStart + yOverlapEnd) / 2;
+      if (o.x >= rect.x + rect.w) {
+        const dist = Math.round(o.x - (rect.x + rect.w));
+        if (dist > 0 && dist <= 240 && (!bestH || dist < bestH.distance)) {
+          bestH = { axis: 'h', x1: rect.x + rect.w, y1: midY, x2: o.x, y2: midY, distance: dist };
+        }
+      } else if (rect.x >= o.x + o.width) {
+        const dist = Math.round(rect.x - (o.x + o.width));
+        if (dist > 0 && dist <= 240 && (!bestH || dist < bestH.distance)) {
+          bestH = { axis: 'h', x1: o.x + o.width, y1: midY, x2: rect.x, y2: midY, distance: dist };
+        }
+      }
+    }
+
+    // Vertical gap when horizontally overlapping
+    const xOverlapStart = Math.max(rect.x, o.x);
+    const xOverlapEnd = Math.min(rect.x + rect.w, o.x + o.width);
+    if (xOverlapEnd > xOverlapStart) {
+      const midX = (xOverlapStart + xOverlapEnd) / 2;
+      if (o.y >= rect.y + rect.h) {
+        const dist = Math.round(o.y - (rect.y + rect.h));
+        if (dist > 0 && dist <= 240 && (!bestV || dist < bestV.distance)) {
+          bestV = { axis: 'v', x1: midX, y1: rect.y + rect.h, x2: midX, y2: o.y, distance: dist };
+        }
+      } else if (rect.y >= o.y + o.height) {
+        const dist = Math.round(rect.y - (o.y + o.height));
+        if (dist > 0 && dist <= 240 && (!bestV || dist < bestV.distance)) {
+          bestV = { axis: 'v', x1: midX, y1: o.y + o.height, x2: midX, y2: rect.y, distance: dist };
+        }
+      }
+    }
+  }
+
+  if (bestH) result.push(bestH);
+  if (bestV) result.push(bestV);
+  return result;
+}
+
 export function StudioCanvas({
   activeTool,
   onToolChange,
@@ -114,25 +332,45 @@ export function StudioCanvas({
   brushWidth,
   externalReplayKey = 0,
 }: StudioCanvasProps) {
-  const { project, selectedPage, selectedLayer, selectedLayerIds, canUndo, canRedo, dispatch } =
-    useProjectStore();
+  const {
+    project,
+    selectedPage,
+    selectedLayer,
+    selectedLayerIds,
+    copiedLayers,
+    setCopiedLayers,
+    canUndo,
+    canRedo,
+    dispatch,
+  } = useProjectStore();
   const [zoom, setZoom] = useState(0.85);
   const [replayKey, setReplayKey] = useState(0);
   const [showRulers, setShowRulers] = useState(true);
+  const [showCenterGuides, setShowCenterGuides] = useState(true);
+  const [deviceView, setDeviceView] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [exportingPng, setExportingPng] = useState(false);
   const combinedReplayKey = replayKey + externalReplayKey;
   const isDrawingTool = activeTool === 'brush' || activeTool === 'highlighter';
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [drawingPoints, setDrawingPoints] = useState<Array<{ x: number; y: number }>>([]);
   const [marquee, setMarquee] = useState<{
-    startX: number;
-    startY: number;
-    curX: number;
-    curY: number;
+    startClientX: number;
+    startClientY: number;
+    curClientX: number;
+    curClientY: number;
+    additive: boolean;
+  } | null>(null);
+  const marqueeRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    curClientX: number;
+    curClientY: number;
     additive: boolean;
   } | null>(null);
   const [isDragOverFile, setIsDragOverFile] = useState(false);
-  const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false });
+  const [guides, setGuides] = useState<SmartGuideLine[]>([]);
+  const [spacingGuides, setSpacingGuides] = useState<SpacingIndicator[]>([]);
+  const [snapBadge, setSnapBadge] = useState<SnapBadge | null>(null);
   const [copiedStyle, setCopiedStyle] = useState<Partial<CanvasLayer> | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -141,6 +379,56 @@ export function StudioCanvas({
   } | null>(null);
   const artboardRef = useRef<HTMLDivElement>(null);
   const interactionRef = useRef<InteractionState | null>(null);
+
+  // Canvas-only Zoom: intercept Ctrl+/Ctrl-/Ctrl+0 (Thai layout safe via e.code) & Ctrl+Wheel/Pinch
+  useEffect(() => {
+    const MIN_ZOOM = 0.25;
+    const MAX_ZOOM = 3;
+    const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100));
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const isZoomIn =
+        e.code === 'Equal' ||
+        e.code === 'NumpadAdd' ||
+        e.key === '+' ||
+        e.key === '=';
+      const isZoomOut =
+        e.code === 'Minus' ||
+        e.code === 'NumpadSubtract' ||
+        e.key === '-' ||
+        e.key === '_';
+      const isZoomReset =
+        e.code === 'Digit0' ||
+        e.code === 'Numpad0' ||
+        e.key === '0';
+
+      if (isZoomIn) {
+        e.preventDefault();
+        setZoom((z) => clampZoom(z + 0.1));
+      } else if (isZoomOut) {
+        e.preventDefault();
+        setZoom((z) => clampZoom(z - 0.1));
+      } else if (isZoomReset) {
+        e.preventDefault();
+        setZoom(0.85);
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      setZoom((z) => clampZoom(z + delta));
+    };
+
+    window.addEventListener('keydown', onKeyDown, { passive: false });
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, []);
 
   const artboard = selectedPage?.canvas;
 
@@ -171,8 +459,43 @@ export function StudioCanvas({
 
       if (state.kind === 'move') {
         state.moved = true;
+        const bypassSnap = e.ctrlKey || e.metaKey;
         if (state.multiIds && state.multiIds.length > 1 && state.multiOrig) {
-          setGuides({ v: false, h: false });
+          const movingSet = new Set(state.multiIds);
+          const others = curBoard.layers.filter((l) => l.visible && !movingSet.has(l.id));
+          let rawDx = dx;
+          let rawDy = dy;
+          const groupBoxes = state.multiIds
+            .map((lid) => {
+              const target = curBoard.layers.find((l) => l.id === lid);
+              const origPos = state.multiOrig![lid];
+              if (!target || !origPos) return null;
+              return { x: origPos.x + rawDx, y: origPos.y + rawDy, w: target.width, h: target.height };
+            })
+            .filter((b): b is { x: number; y: number; w: number; h: number } => Boolean(b));
+          if (!bypassSnap && groupBoxes.length > 0) {
+            const minX = Math.min(...groupBoxes.map((b) => b.x));
+            const minY = Math.min(...groupBoxes.map((b) => b.y));
+            const maxX = Math.max(...groupBoxes.map((b) => b.x + b.w));
+            const maxY = Math.max(...groupBoxes.map((b) => b.y + b.h));
+            const res = computeSmartMoveGuides(
+              { x: minX, y: minY, w: maxX - minX, h: maxY - minY },
+              others,
+              curBoard.width,
+              curBoard.height,
+            );
+            if (res.snappedX !== null) rawDx += res.snappedX - minX;
+            if (res.snappedY !== null) rawDy += res.snappedY - minY;
+            setGuides(res.lines);
+            setSnapBadge(
+              res.labels.length > 0
+                ? { x: (minX + maxX) / 2, y: Math.max(20, minY - 10), text: res.labels.join(' • ') }
+                : null,
+            );
+          } else {
+            setGuides([]);
+            setSnapBadge(null);
+          }
           for (const lid of state.multiIds) {
             const origPos = state.multiOrig[lid];
             if (!origPos) continue;
@@ -180,22 +503,51 @@ export function StudioCanvas({
               type: 'UPDATE_LAYER',
               pageId: curPage.id,
               layerId: lid,
-              patch: { x: snapVal(origPos.x + dx), y: snapVal(origPos.y + dy) },
+              patch: {
+                x: Math.round(origPos.x + rawDx),
+                y: Math.round(origPos.y + rawDy),
+              },
               recordHistory: false,
             });
           }
           return;
         }
-        let nextX = snapVal(state.origX + dx);
-        let nextY = snapVal(state.origY + dy);
-        // Figma-style Smart Center Alignment Guides (snap within 8px of artboard center)
-        const boardCenterX = curBoard.width / 2;
-        const boardCenterY = curBoard.height / 2;
-        const snapV = Math.abs(nextX + state.origW / 2 - boardCenterX) <= 8;
-        const snapH = Math.abs(nextY + state.origH / 2 - boardCenterY) <= 8;
-        if (snapV) nextX = Math.round(boardCenterX - state.origW / 2);
-        if (snapH) nextY = Math.round(boardCenterY - state.origH / 2);
-        setGuides({ v: snapV, h: snapH });
+
+        const rawX = state.origX + dx;
+        const rawY = state.origY + dy;
+        let nextX = bypassSnap ? Math.round(rawX) : snapVal(rawX);
+        let nextY = bypassSnap ? Math.round(rawY) : snapVal(rawY);
+        if (!bypassSnap) {
+          const others = curBoard.layers.filter((l) => l.visible && l.id !== state.layerId);
+          const res = computeSmartMoveGuides(
+            { x: rawX, y: rawY, w: state.origW, h: state.origH },
+            others,
+            curBoard.width,
+            curBoard.height,
+          );
+          if (res.snappedX !== null) nextX = res.snappedX;
+          if (res.snappedY !== null) nextY = res.snappedY;
+          setGuides(res.lines);
+          setSpacingGuides(
+            computeSpacingIndicators({ x: nextX, y: nextY, w: state.origW, h: state.origH }, others),
+          );
+          setSnapBadge({
+            x: nextX + state.origW / 2,
+            y: Math.max(20, nextY - 10),
+            text:
+              res.labels.length > 0
+                ? res.labels.join(' • ')
+                : `${nextX}, ${nextY}`,
+          });
+        } else {
+          setGuides([]);
+          setSpacingGuides([]);
+          setSnapBadge({
+            x: nextX + state.origW / 2,
+            y: Math.max(20, nextY - 10),
+            text: `${nextX}, ${nextY}`,
+          });
+        }
 
         curDispatch({
           type: 'UPDATE_LAYER',
@@ -206,6 +558,7 @@ export function StudioCanvas({
         });
       } else if (state.kind === 'resize' && state.handle) {
         state.moved = true;
+        const bypassSnap = e.ctrlKey || e.metaKey;
         let nextX = state.origX;
         let nextY = state.origY;
         let nextW = state.origW;
@@ -225,15 +578,70 @@ export function StudioCanvas({
           nextH = state.origH - delta;
         }
 
+        const resizeGuides: SmartGuideLine[] = [];
+        if (!bypassSnap) {
+          const others = curBoard.layers.filter((l) => l.visible && l.id !== state.layerId);
+          const xEdges = [curBoard.width / 2, 0, curBoard.width];
+          const yEdges = [curBoard.height / 2, 0, curBoard.height];
+          for (const l of others) {
+            xEdges.push(l.x, l.x + l.width / 2, l.x + l.width);
+            yEdges.push(l.y, l.y + l.height / 2, l.y + l.height);
+          }
+          if (state.handle.includes('e')) {
+            const right = nextX + nextW;
+            const hit = xEdges.find((tx) => Math.abs(tx - right) <= SNAP_THRESHOLD);
+            if (hit !== undefined && hit - nextX >= minSize) {
+              nextW = hit - nextX;
+              resizeGuides.push({ axis: 'v', pos: hit, from: 0, to: curBoard.height, kind: 'layer' });
+            }
+          }
+          if (state.handle.includes('w')) {
+            const hit = xEdges.find((tx) => Math.abs(tx - nextX) <= SNAP_THRESHOLD);
+            if (hit !== undefined && state.origX + state.origW - hit >= minSize) {
+              nextW = state.origX + state.origW - hit;
+              nextX = hit;
+              resizeGuides.push({ axis: 'v', pos: hit, from: 0, to: curBoard.height, kind: 'layer' });
+            }
+          }
+          if (state.handle.includes('s')) {
+            const bottom = nextY + nextH;
+            const hit = yEdges.find((ty) => Math.abs(ty - bottom) <= SNAP_THRESHOLD);
+            if (hit !== undefined && hit - nextY >= minSize) {
+              nextH = hit - nextY;
+              resizeGuides.push({ axis: 'h', pos: hit, from: 0, to: curBoard.width, kind: 'layer' });
+            }
+          }
+          if (state.handle.includes('n')) {
+            const hit = yEdges.find((ty) => Math.abs(ty - nextY) <= SNAP_THRESHOLD);
+            if (hit !== undefined && state.origY + state.origH - hit >= minSize) {
+              nextH = state.origY + state.origH - hit;
+              nextY = hit;
+              resizeGuides.push({ axis: 'h', pos: hit, from: 0, to: curBoard.width, kind: 'layer' });
+            }
+          }
+        }
+
+        const finalX = Math.round(nextX);
+        const finalY = Math.round(nextY);
+        const finalW = Math.max(minSize, Math.round(nextW));
+        const finalH = Math.max(minSize, Math.round(nextH));
+
+        setGuides(resizeGuides);
+        setSnapBadge({
+          x: finalX + finalW / 2,
+          y: finalY + finalH + 22,
+          text: `${finalW} × ${finalH}`,
+        });
+
         curDispatch({
           type: 'UPDATE_LAYER',
           pageId: curPage.id,
           layerId: state.layerId,
           patch: {
-            x: snapVal(nextX),
-            y: snapVal(nextY),
-            width: Math.max(minSize, Math.round(nextW)),
-            height: Math.max(minSize, Math.round(nextH)),
+            x: finalX,
+            y: finalY,
+            width: finalW,
+            height: finalH,
           },
           recordHistory: false,
         });
@@ -259,15 +667,69 @@ export function StudioCanvas({
           latestRef.current.dispatch({ type: 'PUSH_SNAPSHOT', snapshot: state.snapshot });
         }
         interactionRef.current = null;
-        setGuides({ v: false, h: false });
+        setGuides([]);
+        setSpacingGuides([]);
+        setSnapBadge(null);
       }
     };
 
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, []);
+
+  // Global marquee drag-select listener so dragging works smoothly across the artboard, rulers, and dark margin
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const m = marqueeRef.current;
+      if (!m) return;
+      const next = { ...m, curClientX: e.clientX, curClientY: e.clientY };
+      marqueeRef.current = next;
+      setMarquee(next);
+    };
+    const onUp = () => {
+      const m = marqueeRef.current;
+      if (!m) return;
+      marqueeRef.current = null;
+      setMarquee(null);
+      const { artboard: curBoard, zoom: curZoom, dispatch: curDispatch } = latestRef.current;
+      const rect = artboardRef.current?.getBoundingClientRect();
+      if (!curBoard || !rect) return;
+      const sx = (m.startClientX - rect.left) / curZoom;
+      const sy = (m.startClientY - rect.top) / curZoom;
+      const cx = (m.curClientX - rect.left) / curZoom;
+      const cy = (m.curClientY - rect.top) / curZoom;
+      const x1 = Math.min(sx, cx);
+      const y1 = Math.min(sy, cy);
+      const x2 = Math.max(sx, cx);
+      const y2 = Math.max(sy, cy);
+      if (Math.abs(m.curClientX - m.startClientX) < 4 && Math.abs(m.curClientY - m.startClientY) < 4) {
+        if (!m.additive) {
+          curDispatch({ type: 'SELECT_LAYER', layerId: null });
+        }
+        return;
+      }
+      const hitIds = curBoard.layers
+        .filter((layer) => {
+          if (!layer.visible || layer.locked) return false;
+          const b = computeLayerRotatedBounds(layer);
+          return b.minX < x2 && b.maxX > x1 && b.minY < y2 && b.maxY > y1;
+        })
+        .map((layer) => layer.id);
+      curDispatch({ type: 'SELECT_LAYERS', layerIds: hitIds, additive: m.additive });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
   }, []);
 
@@ -276,7 +738,7 @@ export function StudioCanvas({
   if (!artboard) {
     return (
       <main className="flex min-w-0 flex-1 flex-col items-center justify-center bg-slate-950 p-8 text-center text-slate-200">
-        <div className="max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+        <div className="max-w-xl rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-400 text-white shadow-lg">
             <Sparkles className="h-6 w-6" />
           </div>
@@ -287,7 +749,18 @@ export function StudioCanvas({
             วาง Layer ซ้อนทับ หมุนเอียง ปรับสี Gradient, Drop Shadow, Blend Mode, ฟิลเตอร์ภาพแบบ
             Photoshop และวาดเส้นพู่กันได้อิสระ — ทุกอย่างจะถูก Export เป็นโค้ด HTML + CSS ให้อัตโนมัติ!
           </p>
-          <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'SYNC_CANVAS_FROM_PAGE', pageId: selectedPage.id })}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-3 text-sm font-bold text-white shadow-lg transition hover:from-emerald-400 hover:to-teal-400"
+          >
+            <LayoutTemplate className="h-4 w-4" />
+            <span>ดึงดีไซน์จากหน้าเว็บ "{selectedPage.name}" มาปรับแต่งในสตูดิโอ</span>
+          </button>
+          <div className="mt-4 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
+            หรือเลือกเทมเพลตเริ่มต้น
+          </div>
+          <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
             <button
               type="button"
               onClick={() =>
@@ -353,11 +826,34 @@ export function StudioCanvas({
     };
   };
 
+  const startMarquee = (e: React.PointerEvent) => {
+    if (activeTool !== 'select' || e.button !== 0) return;
+    e.preventDefault();
+    setEditingTextId(null);
+    const next = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      curClientX: e.clientX,
+      curClientY: e.clientY,
+      additive: e.shiftKey,
+    };
+    marqueeRef.current = next;
+    setMarquee(next);
+  };
+
+  const handleWorkspacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTool !== 'select' || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-studio-layer]')) return;
+    if (target?.closest('button, input, textarea, select')) return;
+    startMarquee(e);
+  };
+
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget && !isDrawingTool) return;
     const pt = getLocalPoint(e.clientX, e.clientY);
 
     if (isDrawingTool) {
+      e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
       setDrawingPoints([pt]);
       return;
@@ -365,18 +861,13 @@ export function StudioCanvas({
 
     if (activeTool === 'select') {
       if (e.button !== 0) return;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      setEditingTextId(null);
-      setMarquee({
-        startX: pt.x,
-        startY: pt.y,
-        curX: pt.x,
-        curY: pt.y,
-        additive: e.shiftKey,
-      });
+      if (e.target !== e.currentTarget && !e.altKey) return;
+      e.stopPropagation();
+      startMarquee(e);
       return;
     }
 
+    if (e.target !== e.currentTarget) return;
     dispatch({
       type: 'ADD_LAYER',
       pageId: selectedPage.id,
@@ -387,43 +878,12 @@ export function StudioCanvas({
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (marquee) {
-      const pt = getLocalPoint(e.clientX, e.clientY);
-      setMarquee((prev) => (prev ? { ...prev, curX: pt.x, curY: pt.y } : null));
-      return;
-    }
     if (!isDrawingTool || drawingPoints.length === 0) return;
     const pt = getLocalPoint(e.clientX, e.clientY);
     setDrawingPoints((prev) => [...prev, pt]);
   };
 
   const handleCanvasPointerUp = () => {
-    if (marquee) {
-      const x1 = Math.min(marquee.startX, marquee.curX);
-      const y1 = Math.min(marquee.startY, marquee.curY);
-      const x2 = Math.max(marquee.startX, marquee.curX);
-      const y2 = Math.max(marquee.startY, marquee.curY);
-      if (x2 - x1 < 4 && y2 - y1 < 4) {
-        if (!marquee.additive) {
-          dispatch({ type: 'SELECT_LAYER', layerId: null });
-        }
-      } else {
-        const hitIds = artboard.layers
-          .filter(
-            (layer) =>
-              layer.visible &&
-              !layer.locked &&
-              layer.x < x2 &&
-              layer.x + layer.width > x1 &&
-              layer.y < y2 &&
-              layer.y + layer.height > y1,
-          )
-          .map((layer) => layer.id);
-        dispatch({ type: 'SELECT_LAYERS', layerIds: hitIds, additive: marquee.additive });
-      }
-      setMarquee(null);
-      return;
-    }
     if (!isDrawingTool || drawingPoints.length === 0) return;
     const xs = drawingPoints.map((p) => p.x);
     const ys = drawingPoints.map((p) => p.y);
@@ -460,19 +920,35 @@ export function StudioCanvas({
 
   const startLayerMove = (e: React.PointerEvent, layer: CanvasLayer) => {
     if (isDrawingTool) return;
+    if (activeTool === 'select' && e.altKey && e.button === 0) {
+      e.stopPropagation();
+      startMarquee(e);
+      return;
+    }
     e.stopPropagation();
     if (e.shiftKey) {
       dispatch({ type: 'SELECT_LAYER', layerId: layer.id, additive: true });
       return;
     }
+    const groupMembers = layer.groupId
+      ? artboard.layers.filter((l) => l.groupId === layer.groupId && !l.locked).map((l) => l.id)
+      : [];
     const alreadyMulti =
       selectedLayerIds.includes(layer.id) && selectedLayerIds.length > 1;
+    const activeIds = alreadyMulti
+      ? selectedLayerIds
+      : groupMembers.length > 1
+        ? groupMembers
+        : [layer.id];
     if (!alreadyMulti) {
-      dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+      if (groupMembers.length > 1) {
+        dispatch({ type: 'SELECT_LAYERS', layerIds: groupMembers });
+      } else {
+        dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+      }
     }
     if (layer.locked || editingTextId === layer.id) return;
     const multiOrig: Record<string, { x: number; y: number }> = {};
-    const activeIds = alreadyMulti ? selectedLayerIds : [layer.id];
     for (const lid of activeIds) {
       const target = artboard.layers.find((l) => l.id === lid);
       if (target && !target.locked) {
@@ -633,6 +1109,67 @@ export function StudioCanvas({
             dispatch({ type: 'DUPLICATE_LAYER', pageId: selectedPage.id, layerId: layer.id }),
         },
         {
+          id: 'copy-layer-cross',
+          label: 'คัดลอก Layer (ข้ามหน้า/ข้ามเว็บได้)',
+          icon: <Copy className="h-3.5 w-3.5" />,
+          shortcut: 'Ctrl+C',
+          onSelect: () => {
+            const ids =
+              selectedLayerIds.includes(layer.id) && selectedLayerIds.length > 1
+                ? selectedLayerIds
+                : layer.groupId
+                  ? artboard.layers.filter((l) => l.groupId === layer.groupId).map((l) => l.id)
+                  : [layer.id];
+            setCopiedLayers(artboard.layers.filter((l) => ids.includes(l.id)));
+          },
+        },
+        ...(copiedLayers.length > 0
+          ? [
+              {
+                id: 'paste-layer-cross',
+                label: `วาง Layer ที่คัดลอก (${copiedLayers.length} ชิ้น)`,
+                icon: <ClipboardPaste className="h-3.5 w-3.5" />,
+                shortcut: 'Ctrl+V',
+                onSelect: () =>
+                  dispatch({
+                    type: 'PASTE_LAYERS',
+                    pageId: selectedPage.id,
+                    layers: copiedLayers,
+                  }),
+              },
+            ]
+          : []),
+        ...(selectedLayerIds.length >= 2
+          ? [
+              {
+                id: 'group-layers',
+                label: `จัดกลุ่ม (${selectedLayerIds.length} Layers)`,
+                shortcut: 'Ctrl+G',
+                onSelect: () =>
+                  dispatch({
+                    type: 'GROUP_LAYERS',
+                    pageId: selectedPage.id,
+                    layerIds: selectedLayerIds,
+                  }),
+              },
+            ]
+          : []),
+        ...(layer.groupId
+          ? [
+              {
+                id: 'ungroup-layers',
+                label: 'ยกเลิกกลุ่ม (Ungroup)',
+                shortcut: 'Ctrl+Shift+G',
+                onSelect: () =>
+                  dispatch({
+                    type: 'UNGROUP_LAYERS',
+                    pageId: selectedPage.id,
+                    layerIds: [layer.id],
+                  }),
+              },
+            ]
+          : []),
+        {
           id: 'center-h',
           label: 'จัดกึ่งกลางแนวนอน',
           icon: <Minus className="h-3.5 w-3.5" />,
@@ -780,6 +1317,23 @@ export function StudioCanvas({
       y: e.clientY,
       items: [
         { id: 'hdr', header: 'เพิ่มองค์ประกอบตรงนี้' },
+        ...(copiedLayers.length > 0
+          ? [
+              {
+                id: 'paste-layers',
+                label: `วาง Layer ที่คัดลอก (${copiedLayers.length} ชิ้น)`,
+                icon: <ClipboardPaste className="h-3.5 w-3.5" />,
+                shortcut: 'Ctrl+V',
+                onSelect: () =>
+                  dispatch({
+                    type: 'PASTE_LAYERS',
+                    pageId: selectedPage.id,
+                    layers: copiedLayers,
+                  }),
+              },
+              { id: 'div-paste', divider: true },
+            ]
+          : []),
         { id: 'add-text', label: 'เพิ่มข้อความ', icon: <Type className="h-3.5 w-3.5" />, shortcut: 'T', onSelect: () => addAt('text') },
         { id: 'add-rect', label: 'เพิ่มสี่เหลี่ยม', icon: <Square className="h-3.5 w-3.5" />, shortcut: 'R', onSelect: () => addAt('rect') },
         { id: 'add-circle', label: 'เพิ่มวงกลม', icon: <Circle className="h-3.5 w-3.5" />, shortcut: 'O', onSelect: () => addAt('circle') },
@@ -790,6 +1344,12 @@ export function StudioCanvas({
         { id: 'add-sticker', label: 'สติกเกอร์ & ป้ายเคลื่อนไหว', icon: <Sparkles className="h-3.5 w-3.5" />, shortcut: 'S', onSelect: () => onOpenMedia('stickers') },
         { id: 'brush', label: 'เครื่องมือพู่กันวาดอิสระ', icon: <Paintbrush className="h-3.5 w-3.5" />, shortcut: 'P', onSelect: () => onToolChange('brush') },
         { id: 'div-2', divider: true },
+        {
+          id: 'center-guides',
+          label: showCenterGuides ? 'ซ่อนเส้นกึ่งกลาง' : 'แสดงเส้นกึ่งกลาง',
+          icon: <Crosshair className="h-3.5 w-3.5" />,
+          onSelect: () => setShowCenterGuides((v) => !v),
+        },
         {
           id: 'grid',
           label: artboard.showGrid ? 'ซ่อนตาราง Grid' : 'แสดงตาราง Grid',
@@ -877,6 +1437,24 @@ export function StudioCanvas({
               <span className="whitespace-nowrap">ดูในหน้าเว็บ</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                artboard.layers.length === 0 ||
+                window.confirm(
+                  `ต้องการดึงดีไซน์และข้อความจริงจากหน้า "${selectedPage.name}" มาสร้างเป็น Layer ในสตูดิโอแทนที่ของเดิมหรือไม่?`,
+                )
+              ) {
+                dispatch({ type: 'SYNC_CANVAS_FROM_PAGE', pageId: selectedPage.id });
+              }
+            }}
+            title="ดึงหัวข้อ ข้อความ ปุ่ม และสีธีมจริงจากหน้าเว็บนี้มาแต่งในสตูดิโอ"
+            className="flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-600 hover:text-white"
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <span className="whitespace-nowrap">ดึงจากหน้านี้</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-1">
@@ -1001,6 +1579,7 @@ export function StudioCanvas({
 
           <button
             type="button"
+            aria-label="แสดงหรือซ่อนไม้บรรทัด"
             title="แสดง/ซ่อนไม้บรรทัด (Rulers)"
             onClick={() => setShowRulers((v) => !v)}
             className={`rounded-md p-1.5 ${
@@ -1008,6 +1587,20 @@ export function StudioCanvas({
             }`}
           >
             <Ruler className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="แสดงหรือซ่อนเส้นกึ่งกลางกระดาน"
+            title="แสดง/ซ่อนเส้นกึ่งกลางกระดาน (Center Guides)"
+            onClick={() => setShowCenterGuides((v) => !v)}
+            className={`rounded-md p-1.5 ${
+              showCenterGuides
+                ? 'bg-fuchsia-600/30 text-fuchsia-300'
+                : 'text-slate-400 hover:bg-slate-800'
+            }`}
+          >
+            <Crosshair className="h-3.5 w-3.5" />
           </button>
 
           <button
@@ -1033,6 +1626,7 @@ export function StudioCanvas({
 
           <button
             type="button"
+            aria-label="แสดงหรือซ่อนตาราง Grid"
             title="แสดง/ซ่อนตาราง Grid"
             onClick={() =>
               dispatch({
@@ -1049,6 +1643,7 @@ export function StudioCanvas({
           </button>
           <button
             type="button"
+            aria-label="เปิดหรือปิด Snap to Grid"
             title="เปิด/ปิด Snap to Grid"
             onClick={() =>
               dispatch({
@@ -1066,15 +1661,49 @@ export function StudioCanvas({
 
           <span className="mx-1 h-4 w-px bg-slate-700" />
 
+          {/* Responsive Mode Toggle (Desktop / Tablet / Mobile) */}
+          <div
+            className="flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5"
+            title="สลับดูขนาดหน้าจอแบบ Responsive"
+          >
+            {(
+              [
+                { id: 'desktop', icon: Monitor, label: 'Desktop (แก้ไขเต็ม)' },
+                { id: 'tablet', icon: Tablet, label: 'Tablet (768px)' },
+                { id: 'mobile', icon: Smartphone, label: 'Mobile (390px)' },
+              ] as const
+            ).map((vp) => (
+              <button
+                key={vp.id}
+                type="button"
+                aria-label={vp.label}
+                title={vp.label}
+                onClick={() => setDeviceView(vp.id)}
+                className={`rounded-md p-1.5 transition ${
+                  deviceView === vp.id
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-400 hover:bg-slate-700 hover:text-white'
+                }`}
+              >
+                <vp.icon className="h-3.5 w-3.5" />
+              </button>
+            ))}
+          </div>
+
+          <span className="mx-1 h-4 w-px bg-slate-700" />
+
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(0.4, Math.round((z - 0.1) * 10) / 10))}
+            aria-label="ซูมออก"
+            title="ซูมออก (Ctrl + - หรือ Ctrl + ล้อเมาส์ลง)"
+            onClick={() => setZoom((z) => Math.max(0.25, Math.round((z - 0.1) * 100) / 100))}
             className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
+            title="รีเซ็ตซูม 85% (Ctrl + 0)"
             onClick={() => setZoom(0.85)}
             className="w-12 rounded-md py-1 text-center font-mono text-[11px] text-slate-300 hover:bg-slate-800"
           >
@@ -1082,7 +1711,9 @@ export function StudioCanvas({
           </button>
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.min(1.6, Math.round((z + 0.1) * 10) / 10))}
+            aria-label="ซูมเข้า"
+            title="ซูมเข้า (Ctrl + + หรือ Ctrl + ล้อเมาส์ขึ้น)"
+            onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))}
             className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
             <ZoomIn className="h-3.5 w-3.5" />
@@ -1092,6 +1723,7 @@ export function StudioCanvas({
 
           <button
             type="button"
+            aria-label="ล้าง Layer ทั้งหมด"
             title="ล้าง Layer ทั้งหมด"
             onClick={() => {
               if (window.confirm('ต้องการล้าง Layer ทั้งหมดในหน้านี้หรือไม่?')) {
@@ -1106,7 +1738,272 @@ export function StudioCanvas({
       </div>
 
       {/* Scrollable Workspace Area */}
-      <div className="studio-scroll relative flex flex-1 items-start justify-center overflow-auto bg-[#0b1120] p-10">
+      <div
+        onPointerDown={deviceView === 'desktop' ? handleWorkspacePointerDown : undefined}
+        className="studio-scroll relative flex flex-1 items-start justify-center overflow-auto bg-[#0b1120] p-10 select-none"
+      >
+        {deviceView !== 'desktop' ? (
+          <div className="flex flex-col items-center gap-4">
+            {/* Responsive Preview Header Controls */}
+            <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900/95 px-3.5 py-2 text-xs shadow-lg">
+              <span className="inline-flex items-center gap-1.5 font-bold text-indigo-300">
+                {deviceView === 'tablet' ? (
+                  <>
+                    <Tablet className="h-3.5 w-3.5" /> Tablet • 768px
+                  </>
+                ) : (
+                  <>
+                    <Smartphone className="h-3.5 w-3.5" /> Mobile • 390px
+                  </>
+                )}
+              </span>
+              {deviceView === 'mobile' && (
+                <>
+                  <span className="h-4 w-px bg-slate-700" />
+                  <div className="flex items-center gap-1 rounded-lg bg-slate-800 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatch({
+                          type: 'UPDATE_CANVAS',
+                          pageId: selectedPage.id,
+                          patch: { mobileScale: 'fit' },
+                        })
+                      }
+                      className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                        artboard.mobileScale !== 'tall'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      ย่อตามสัดส่วน (Fit)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatch({
+                          type: 'UPDATE_CANVAS',
+                          pageId: selectedPage.id,
+                          patch: { mobileScale: 'tall' },
+                        })
+                      }
+                      className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                        artboard.mobileScale === 'tall'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      สูงอ่านง่าย (4:5 Tall)
+                    </button>
+                  </div>
+                </>
+              )}
+              <span className="h-4 w-px bg-slate-700" />
+              <button
+                type="button"
+                onClick={() => setDeviceView('desktop')}
+                className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-indigo-600 hover:text-white"
+              >
+                กลับโหมดแก้ไข (Desktop)
+              </button>
+            </div>
+
+            {/* Responsive Device Frame (synced 1:1 with exported % & cqw CSS) */}
+            <div
+              style={{ width: deviceView === 'tablet' ? 768 : 390 }}
+              className="overflow-hidden rounded-[28px] border-[8px] border-slate-800 bg-slate-900 shadow-2xl ring-1 ring-slate-600/60"
+            >
+              {deviceView === 'mobile' && (
+                <div className="flex h-6 items-center justify-center bg-slate-900">
+                  <div className="h-3 w-20 rounded-full bg-slate-800" />
+                </div>
+              )}
+              <div
+                style={{
+                  aspectRatio:
+                    deviceView === 'mobile' && artboard.mobileScale === 'tall'
+                      ? '4 / 5'
+                      : `${artboard.width} / ${artboard.height}`,
+                  background: buildArtboardBgCss(artboard),
+                  containerType: 'inline-size',
+                }}
+                className="relative w-full overflow-hidden"
+              >
+                {artboard.layers
+                  .filter((l) => l.visible)
+                  .map((layer) => {
+                    const box = buildLayerPercentBox(layer, artboard);
+                    const isSelected = selectedLayer?.id === layer.id;
+                    const bg = buildBackgroundCss(
+                      layer.fill,
+                      layer.useGradient,
+                      layer.gradientEnd,
+                      layer.gradientAngle,
+                    );
+                    const filter = buildFilterCss(layer.filters);
+                    const shadow = buildShadowCss(layer.shadow);
+                    const clipPath = buildClipPathCss(layer.mask);
+                    const animClass = getAnimationClass(layer.animation);
+                    const enterClass = getEntranceClass(layer.entrance);
+                    const hoverClass = getHoverClass(layer.hoverEffect);
+                    const textShadow = buildTextShadowCss(layer.textShadow, layer.fill);
+                    const radius =
+                      layer.type === 'circle'
+                        ? 9999
+                        : layer.type === 'path'
+                          ? 0
+                          : layer.borderRadius;
+                    const cqwFont = ((layer.fontSize / artboard.width) * 100).toFixed(2);
+                    const motionCls = [enterClass, enterClass ? '' : animClass, hoverClass]
+                      .filter(Boolean)
+                      .join(' ');
+
+                    return (
+                      <div
+                        key={`${layer.id}-${enterClass ? combinedReplayKey : 0}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+                        }}
+                        style={{
+                          position: 'absolute',
+                          left: box.left,
+                          top: box.top,
+                          width: box.width,
+                          height: box.height,
+                          transform: buildTransformCss(layer),
+                          opacity: layer.opacity,
+                          mixBlendMode: layer.blendMode,
+                          filter,
+                          clipPath: clipPath !== 'none' ? clipPath : undefined,
+                          backdropFilter:
+                            layer.backdropBlur && layer.backdropBlur > 0
+                              ? `blur(${layer.backdropBlur}px)`
+                              : undefined,
+                          borderRadius: radius,
+                          boxShadow: layer.type !== 'path' ? shadow : 'none',
+                          border:
+                            layer.type !== 'path' && layer.strokeWidth > 0
+                              ? `${layer.strokeWidth}px ${layer.strokeStyle} ${layer.strokeColor}`
+                              : 'none',
+                          background: layer.type !== 'path' ? bg : 'transparent',
+                          animationDuration: enterClass ? `${layer.animDuration ?? 0.7}s` : undefined,
+                          animationDelay:
+                            enterClass && layer.animDelay ? `${layer.animDelay}ms` : undefined,
+                          cursor: 'pointer',
+                        }}
+                        className={`${motionCls} ${isSelected ? 'ring-2 ring-indigo-500' : 'hover:ring-1 hover:ring-indigo-400/70'}`}
+                      >
+                        {layer.type === 'text' && (
+                          <div
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              color: layer.color,
+                              fontFamily: layer.fontFamily,
+                              fontSize: `clamp(12px, ${cqwFont}cqw, ${layer.fontSize}px)`,
+                              fontWeight: layer.fontWeight,
+                              lineHeight: layer.lineHeight,
+                              letterSpacing: layer.letterSpacing,
+                              textAlign: layer.textAlign,
+                              textShadow: textShadow !== 'none' ? textShadow : undefined,
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {layer.text}
+                          </div>
+                        )}
+                        {layer.type === 'button' && (
+                          <div
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: layer.color,
+                              fontFamily: layer.fontFamily,
+                              fontSize: `clamp(12px, ${cqwFont}cqw, ${layer.fontSize}px)`,
+                              fontWeight: layer.fontWeight,
+                              letterSpacing: layer.letterSpacing,
+                              textAlign: layer.textAlign,
+                              textShadow: textShadow !== 'none' ? textShadow : undefined,
+                            }}
+                          >
+                            {layer.text || 'ปุ่มกด'}
+                          </div>
+                        )}
+                        {layer.type === 'sticker' && (
+                          <div
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: `clamp(24px, ${cqwFont}cqw, ${layer.fontSize}px)`,
+                              lineHeight: 1,
+                            }}
+                          >
+                            {layer.text || '✨'}
+                          </div>
+                        )}
+                        {layer.type === 'image' &&
+                          (layer.imageSrc ? (
+                            <img
+                              src={layer.imageSrc}
+                              alt={layer.name}
+                              style={{ width: '100%', height: '100%', objectFit: layer.imageFit }}
+                            />
+                          ) : (
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center text-xs font-semibold text-slate-500">
+                              <ImageIcon className="h-5 w-5 opacity-70" />
+                              <span className="truncate">{layer.name}</span>
+                            </div>
+                          ))}
+                        {layer.type === 'video' &&
+                          (layer.imageSrc ? (
+                            <video
+                              src={layer.imageSrc}
+                              autoPlay
+                              loop
+                              muted
+                              playsInline
+                              style={{ width: '100%', height: '100%', objectFit: layer.imageFit }}
+                            />
+                          ) : (
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center text-xs font-semibold text-slate-300">
+                              <Play className="h-5 w-5 opacity-75" />
+                              <span className="truncate">{layer.name}</span>
+                            </div>
+                          ))}
+                        {layer.type === 'path' && layer.pathPoints.length > 0 && (
+                          <svg
+                            viewBox={`0 0 ${Math.max(1, layer.width)} ${Math.max(1, layer.height)}`}
+                            style={{ width: '100%', height: '100%', overflow: 'visible' }}
+                            preserveAspectRatio="none"
+                          >
+                            <path
+                              d={buildSvgPathD(layer.pathPoints)}
+                              fill="none"
+                              stroke={layer.strokeColor}
+                              strokeWidth={Math.max(1, layer.strokeWidth || 4)}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+            <p className="text-xs text-slate-400">
+              คลิกเลือก Layer บนหน้าจอจำลองเพื่อปรับแต่งค่าด้านขวาแบบสดได้ทันที • แสดงผลตรงกับโค้ด HTML ที่ Export
+            </p>
+          </div>
+        ) : (
         <div
           style={{
             width: artboard.width * zoom + (showRulers ? 24 : 0),
@@ -1158,7 +2055,9 @@ export function StudioCanvas({
             onPointerDown={handleCanvasPointerDown}
             onPointerMove={handleCanvasPointerMove}
             onPointerUp={handleCanvasPointerUp}
+            onDragStart={(e) => e.preventDefault()}
             onPointerCancel={() => {
+              marqueeRef.current = null;
               setMarquee(null);
               setDrawingPoints([]);
             }}
@@ -1204,18 +2103,148 @@ export function StudioCanvas({
               />
             )}
 
-            {/* Figma-style Smart Center Guide Lines */}
-            {guides.v && (
-              <div
-                style={{ left: artboard.width / 2 }}
-                className="pointer-events-none absolute inset-y-0 z-50 w-[2px] -translate-x-1/2 bg-fuchsia-500 shadow-[0_0_8px_rgba(217,70,239,0.85)]"
-              />
+            {/* Helpful Empty Artboard State when Layers = 0 */}
+            {artboard.layers.length === 0 && (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-8">
+                <div className="pointer-events-auto max-w-md rounded-2xl border border-slate-200 bg-white/95 p-6 text-center shadow-xl backdrop-blur-sm">
+                  <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
+                    <Sparkles className="h-5 w-5" />
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    กระดานหน้า "{selectedPage.name}" ยังไม่มี Layer
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                    ดึงหัวข้อ ข้อความ ปุ่ม และสีธีมจริงจากหน้าเว็บมาเริ่มปรับแต่งได้ทันที หรือเลือกเพิ่มองค์ประกอบเอง
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dispatch({ type: 'SYNC_CANVAS_FROM_PAGE', pageId: selectedPage.id })
+                    }
+                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:from-emerald-400 hover:to-teal-400"
+                  >
+                    <LayoutTemplate className="h-4 w-4" />
+                    <span>ดึงดีไซน์จากหน้า "{selectedPage.name}" มาปรับแต่ง</span>
+                  </button>
+                  <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatch({ type: 'ADD_LAYER', pageId: selectedPage.id, layerType: 'text' })
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
+                    >
+                      + ข้อความ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatch({ type: 'ADD_LAYER', pageId: selectedPage.id, layerType: 'rect' })
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
+                    >
+                      + กล่อง
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatch({ type: 'ADD_LAYER', pageId: selectedPage.id, layerType: 'button' })
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50"
+                    >
+                      + ปุ่มลิงก์
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
-            {guides.h && (
+
+            {/* Subtle Permanent Center Crosshair (helps feel exact alignment at a glance) */}
+            {showCenterGuides && (
+              <>
+                <div
+                  style={{ left: artboard.width / 2 }}
+                  className="pointer-events-none absolute inset-y-0 z-10 w-0 -translate-x-1/2 border-l border-dashed border-fuchsia-500/35"
+                />
+                <div
+                  style={{ top: artboard.height / 2 }}
+                  className="pointer-events-none absolute inset-x-0 z-10 h-0 -translate-y-1/2 border-t border-dashed border-fuchsia-500/35"
+                />
+                <span
+                  style={{ left: artboard.width / 2 }}
+                  className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded bg-fuchsia-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-fuchsia-700/80"
+                >
+                  กลาง
+                </span>
+              </>
+            )}
+
+            {/* Figma-style Smart Alignment Guides (artboard center + layer edges/centers) */}
+            {guides.map((g, idx) =>
+              g.axis === 'v' ? (
+                <div
+                  key={`gv-${idx}`}
+                  style={{
+                    left: g.pos,
+                    top: Math.max(0, g.from),
+                    height: Math.max(2, Math.min(artboard.height, g.to) - Math.max(0, g.from)),
+                  }}
+                  className={`pointer-events-none absolute z-50 w-[1.5px] -translate-x-1/2 ${
+                    g.kind === 'center'
+                      ? 'bg-fuchsia-500 shadow-[0_0_8px_rgba(217,70,239,0.85)]'
+                      : 'bg-pink-500 shadow-[0_0_6px_rgba(236,72,153,0.8)]'
+                  }`}
+                />
+              ) : (
+                <div
+                  key={`gh-${idx}`}
+                  style={{
+                    top: g.pos,
+                    left: Math.max(0, g.from),
+                    width: Math.max(2, Math.min(artboard.width, g.to) - Math.max(0, g.from)),
+                  }}
+                  className={`pointer-events-none absolute z-50 h-[1.5px] -translate-y-1/2 ${
+                    g.kind === 'center'
+                      ? 'bg-fuchsia-500 shadow-[0_0_8px_rgba(217,70,239,0.85)]'
+                      : 'bg-pink-500 shadow-[0_0_6px_rgba(236,72,153,0.8)]'
+                  }`}
+                />
+              ),
+            )}
+
+            {/* Live Spacing px Indicators between aligned siblings */}
+            {spacingGuides.map((sg, idx) =>
+              sg.axis === 'h' ? (
+                <div
+                  key={`sg-h-${idx}`}
+                  style={{ left: sg.x1, top: sg.y1, width: Math.max(1, sg.x2 - sg.x1) }}
+                  className="pointer-events-none absolute z-[64] h-px bg-cyan-500 shadow-[0_0_4px_rgba(6,182,212,0.8)]"
+                >
+                  <span className="absolute -top-4 left-1/2 -translate-x-1/2 rounded bg-cyan-600 px-1 py-0.5 font-mono text-[9px] font-bold whitespace-nowrap text-white shadow">
+                    {sg.distance}px
+                  </span>
+                </div>
+              ) : (
+                <div
+                  key={`sg-v-${idx}`}
+                  style={{ left: sg.x1, top: sg.y1, height: Math.max(1, sg.y2 - sg.y1) }}
+                  className="pointer-events-none absolute z-[64] w-px bg-cyan-500 shadow-[0_0_4px_rgba(6,182,212,0.8)]"
+                >
+                  <span className="absolute top-1/2 left-1.5 -translate-y-1/2 rounded bg-cyan-600 px-1 py-0.5 font-mono text-[9px] font-bold whitespace-nowrap text-white shadow">
+                    {sg.distance}px
+                  </span>
+                </div>
+              ),
+            )}
+
+            {/* Live Snap / Dimension Pill while moving or resizing */}
+            {snapBadge && (
               <div
-                style={{ top: artboard.height / 2 }}
-                className="pointer-events-none absolute inset-x-0 z-50 h-[2px] -translate-y-1/2 bg-fuchsia-500 shadow-[0_0_8px_rgba(217,70,239,0.85)]"
-              />
+                style={{ left: snapBadge.x, top: snapBadge.y }}
+                className="pointer-events-none absolute z-[65] -translate-x-1/2 -translate-y-full rounded-full bg-fuchsia-600 px-2.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap text-white shadow-lg"
+              >
+                {snapBadge.text}
+              </div>
             )}
 
             {/* Render Layers */}
@@ -1249,6 +2278,7 @@ export function StudioCanvas({
               return (
                 <div
                   key={`${layer.id}-${enterClass ? combinedReplayKey : 0}`}
+                  data-studio-layer={layer.id}
                   onPointerDown={(e) => startLayerMove(e, layer)}
                   onContextMenu={(e) => openLayerContextMenu(e, layer)}
                   onDoubleClick={(e) => {
@@ -1498,19 +2528,6 @@ export function StudioCanvas({
               );
             })}
 
-            {/* Live Marquee Drag-Selection Rectangle */}
-            {marquee && (Math.abs(marquee.curX - marquee.startX) >= 2 || Math.abs(marquee.curY - marquee.startY) >= 2) && (
-              <div
-                style={{
-                  left: Math.min(marquee.startX, marquee.curX),
-                  top: Math.min(marquee.startY, marquee.curY),
-                  width: Math.abs(marquee.curX - marquee.startX),
-                  height: Math.abs(marquee.curY - marquee.startY),
-                }}
-                className="pointer-events-none absolute z-[60] rounded-[2px] border-2 border-indigo-400 bg-indigo-500/20 shadow-[0_0_0_1px_rgba(255,255,255,0.2)]"
-              />
-            )}
-
             {/* Live Freehand Drawing Preview */}
             {drawingPoints.length > 0 && (
               <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
@@ -1527,7 +2544,23 @@ export function StudioCanvas({
             )}
           </div>
         </div>
+        )}
       </div>
+
+      {/* Live Marquee Drag-Selection Rectangle (works across dark margin, rulers, and artboard) */}
+      {marquee &&
+        (Math.abs(marquee.curClientX - marquee.startClientX) >= 2 ||
+          Math.abs(marquee.curClientY - marquee.startClientY) >= 2) && (
+          <div
+            style={{
+              left: Math.min(marquee.startClientX, marquee.curClientX),
+              top: Math.min(marquee.startClientY, marquee.curClientY),
+              width: Math.abs(marquee.curClientX - marquee.startClientX),
+              height: Math.abs(marquee.curClientY - marquee.startClientY),
+            }}
+            className="pointer-events-none fixed z-[90] rounded-[2px] border-2 border-indigo-400 bg-indigo-500/20 shadow-[0_0_0_1px_rgba(255,255,255,0.25)]"
+          />
+        )}
 
       {/* Bottom status bar */}
       <div className="flex h-8 shrink-0 items-center justify-between border-t border-slate-700/80 bg-[#1e2128] px-4 text-xs text-slate-300">

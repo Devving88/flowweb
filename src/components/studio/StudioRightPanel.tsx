@@ -165,7 +165,7 @@ function PanelGroup({
 }
 
 export function StudioRightPanel() {
-  const { project, selectedPage, selectedLayer, historyLabels, dispatch } = useProjectStore();
+  const { project, selectedPage, selectedLayer, selectedLayerIds, historyLabels, dispatch } = useProjectStore();
   const [tab, setTab] = useState<RightTab>('props');
   const [dragLayerIndex, setDragLayerIndex] = useState<number | null>(null);
   const [copiedCss, setCopiedCss] = useState(false);
@@ -325,6 +325,48 @@ export function StudioRightPanel() {
 
         {tab === 'layers' && (
           <div className="space-y-2">
+            {(selectedLayerIds.length >= 2 || selectedLayer?.groupId) && (
+              <div className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#252932] p-2">
+                {selectedLayerIds.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dispatch({
+                        type: 'GROUP_LAYERS',
+                        pageId: selectedPage.id,
+                        layerIds: selectedLayerIds,
+                      })
+                    }
+                    className="flex-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-500"
+                  >
+                    จัดกลุ่ม ({selectedLayerIds.length})
+                  </button>
+                )}
+                {(selectedLayer?.groupId ||
+                  artboard.layers.some(
+                    (l) => selectedLayerIds.includes(l.id) && Boolean(l.groupId),
+                  )) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dispatch({
+                        type: 'UNGROUP_LAYERS',
+                        pageId: selectedPage.id,
+                        layerIds:
+                          selectedLayerIds.length > 0
+                            ? selectedLayerIds
+                            : selectedLayer
+                              ? [selectedLayer.id]
+                              : [],
+                      })
+                    }
+                    className="flex-1 rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
+                  >
+                    ยกเลิกกลุ่ม
+                  </button>
+                )}
+              </div>
+            )}
             {layersTopFirst.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-600 px-4 py-10 text-center text-sm text-slate-400">
                 ยังไม่มี Layer
@@ -334,7 +376,8 @@ export function StudioRightPanel() {
             ) : (
               layersTopFirst.map(({ layer, realIndex }) => {
                 const Icon = LAYER_ICONS[layer.type];
-                const active = selectedLayer?.id === layer.id;
+                const active =
+                  selectedLayer?.id === layer.id || selectedLayerIds.includes(layer.id);
                 return (
                   <div
                     key={layer.id}
@@ -352,7 +395,18 @@ export function StudioRightPanel() {
                       }
                       setDragLayerIndex(null);
                     }}
-                    onClick={() => dispatch({ type: 'SELECT_LAYER', layerId: layer.id })}
+                    onClick={(e) => {
+                      if (e.shiftKey) {
+                        dispatch({ type: 'SELECT_LAYER', layerId: layer.id, additive: true });
+                      } else if (layer.groupId) {
+                        const groupIds = artboard.layers
+                          .filter((l) => l.groupId === layer.groupId)
+                          .map((l) => l.id);
+                        dispatch({ type: 'SELECT_LAYERS', layerIds: groupIds });
+                      } else {
+                        dispatch({ type: 'SELECT_LAYER', layerId: layer.id });
+                      }
+                    }}
                     className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition ${
                       active
                         ? 'border-indigo-400 bg-indigo-600/25 text-white shadow'
@@ -367,7 +421,14 @@ export function StudioRightPanel() {
                       <Icon className="h-4.5 w-4.5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-bold">{layer.name}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-bold">{layer.name}</span>
+                        {layer.groupId && (
+                          <span className="shrink-0 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">
+                            กลุ่ม
+                          </span>
+                        )}
+                      </div>
                       <div className="text-xs text-slate-400">
                         {layer.type} • {layer.blendMode}
                       </div>

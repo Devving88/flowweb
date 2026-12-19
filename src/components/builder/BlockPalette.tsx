@@ -46,10 +46,11 @@ const SECTION_LABELS: Record<SectionType, string> = {
 };
 
 interface BlockPaletteProps {
-  onOpenStudio?: () => void;
+  onOpenStudio?: (pageId?: string, layerId?: string) => void;
+  onSelectSection?: () => void;
 }
 
-export function BlockPalette({ onOpenStudio }: BlockPaletteProps) {
+export function BlockPalette({ onOpenStudio, onSelectSection }: BlockPaletteProps) {
   const { project, selectedPage, selectedSection, dispatch } = useProjectStore();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -107,6 +108,16 @@ export function BlockPalette({ onOpenStudio }: BlockPaletteProps) {
                     y: e.clientY,
                     items: [
                       { id: 'hdr', header: page.name },
+                      ...(onOpenStudio
+                        ? [
+                            {
+                              id: 'studio',
+                              label: 'เปิดในสตูดิโออิสระ',
+                              icon: <Paintbrush className="h-3.5 w-3.5" />,
+                              onSelect: () => onOpenStudio(page.id),
+                            },
+                          ]
+                        : []),
                       {
                         id: 'dup',
                         label: 'ทำสำเนาหน้านี้',
@@ -187,10 +198,14 @@ export function BlockPalette({ onOpenStudio }: BlockPaletteProps) {
                     setDragIndex(null);
                     setOverIndex(null);
                   }}
-                  onClick={() => dispatch({ type: 'SELECT_SECTION', sectionId: section.id })}
+                  onClick={() => {
+                    dispatch({ type: 'SELECT_SECTION', sectionId: section.id });
+                    onSelectSection?.();
+                  }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     dispatch({ type: 'SELECT_SECTION', sectionId: section.id });
+                    onSelectSection?.();
                     setContextMenu({
                       x: e.clientX,
                       y: e.clientY,
@@ -233,6 +248,16 @@ export function BlockPalette({ onOpenStudio }: BlockPaletteProps) {
                               sectionId: section.id,
                             }),
                         },
+                        ...(onOpenStudio
+                          ? [
+                              {
+                                id: 'open-studio',
+                                label: 'เปิดหน้านี้ในสตูดิโออิสระ',
+                                icon: <Paintbrush className="h-3.5 w-3.5" />,
+                                onSelect: () => onOpenStudio(selectedPage.id),
+                              },
+                            ]
+                          : []),
                         { id: 'div-add', divider: true },
                         { id: 'hdr-add', header: 'แทรกด้านล่าง' },
                         ...(['hero', 'features', 'pricing', 'cta', 'form'] as const).map((t) => ({
@@ -306,7 +331,7 @@ export function BlockPalette({ onOpenStudio }: BlockPaletteProps) {
           {onOpenStudio && (
             <button
               type="button"
-              onClick={onOpenStudio}
+              onClick={() => onOpenStudio(selectedPage.id)}
               className="group mb-1 flex items-center gap-2.5 rounded-xl border border-violet-300 bg-gradient-to-r from-violet-50 to-indigo-50 p-2.5 text-left transition hover:border-violet-500 hover:from-violet-100 hover:to-indigo-100"
             >
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-xs">

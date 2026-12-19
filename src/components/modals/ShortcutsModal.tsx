@@ -26,9 +26,23 @@ const GROUPS = [
     ],
   },
   {
+    title: 'แต่งหน้าเว็บ (Builder)',
+    items: [
+      { key: 'Ctrl + คลิก', desc: 'กดลิงก์/ปุ่มข้ามหน้าหรือเปิด URL ภายนอกได้ทันที' },
+      { key: 'Alt + คลิก', desc: 'ข้ามหน้าตามลิงก์ที่เชื่อมไว้' },
+      { key: 'คลิกขวาบนหน้าเว็บ', desc: 'จัดการ Section, แทรกบล็อก, ไปหน้าลิงก์, เปิด Studio' },
+      { key: 'คลิก Layer บน Artboard', desc: 'เปิดสตูดิโออิสระพร้อมเลือก Layer นั้นทันที' },
+    ],
+  },
+  {
     title: 'สตูดิโออิสระ (Photoshop)',
     items: [
       { key: 'V', desc: 'เครื่องมือเลือก / ย้าย Layer' },
+      { key: 'Ctrl + +/-/0 หรือ Ctrl+ล้อเมาส์', desc: 'ซูมเข้า/ออกเฉพาะผลงาน (25% – 300%)' },
+      { key: 'Alt + ลาก', desc: 'ลากคลุมเลือกหลาย Layer แม้เริ่มทับบน Layer' },
+      { key: 'Ctrl ค้างขณะลาก', desc: 'ปิดแรงดูด Smart Guides ชั่วคราว' },
+      { key: 'Ctrl + C / Ctrl + V', desc: 'คัดลอก/วาง Layer ข้ามหน้าและข้ามเว็บได้' },
+      { key: 'Ctrl + G / Shift+G', desc: 'จัดกลุ่ม / ยกเลิกกลุ่ม Layer' },
       { key: 'T', desc: 'เพิ่มข้อความ' },
       { key: 'R / O / L / G', desc: 'สี่เหลี่ยม / วงกลม / เส้นคั่น / การ์ดกระจก 3D' },
       { key: 'B', desc: 'เพิ่มปุ่มลิงก์ข้ามหน้า' },
@@ -56,7 +70,7 @@ export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/70 p-4"
       onClick={onClose}
     >
       <div

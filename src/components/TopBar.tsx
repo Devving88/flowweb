@@ -1,11 +1,15 @@
 import { useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Check,
   Code2,
   Download,
   Eye,
+  FolderOpen,
   GitBranch,
   Keyboard,
   LayoutTemplate,
+  Loader2,
   Paintbrush,
   Redo2,
   RotateCcw,
@@ -22,6 +26,7 @@ export type WorkspaceMode = 'flow' | 'builder' | 'studio';
 interface TopBarProps {
   mode: WorkspaceMode;
   onModeChange: (mode: WorkspaceMode) => void;
+  onOpenProjects: () => void;
   onOpenAi: () => void;
   onOpenPalette: () => void;
   onOpenShortcuts: () => void;
@@ -32,13 +37,14 @@ interface TopBarProps {
 export function TopBar({
   mode,
   onModeChange,
+  onOpenProjects,
   onOpenAi,
   onOpenPalette,
   onOpenShortcuts,
   onOpenPreview,
   onOpenCode,
 }: TopBarProps) {
-  const { project, canUndo, canRedo, dispatch } = useProjectStore();
+  const { project, savedProjects, saveStatus, saveError, canUndo, canRedo, dispatch } = useProjectStore();
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(project.name);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -59,7 +65,7 @@ export function TopBar({
     try {
       const raw = await file.text();
       const loaded = parseProjectJson(raw);
-      dispatch({ type: 'LOAD_PROJECT', project: loaded });
+      dispatch({ type: 'CREATE_PROJECT', project: loaded });
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'ไม่สามารถนำเข้าไฟล์โปรเจกต์ได้');
     } finally {
@@ -87,6 +93,19 @@ export function TopBar({
         </div>
 
         <span className="h-5 w-px bg-slate-200" />
+
+        <button
+          type="button"
+          onClick={onOpenProjects}
+          title="สลับ สร้าง หรือจัดการหลายเว็บไซต์"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+        >
+          <FolderOpen className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">เว็บทั้งหมด</span>
+          <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-indigo-700 ring-1 ring-slate-200">
+            {savedProjects.length}
+          </span>
+        </button>
 
         {editingName ? (
           <input
@@ -116,6 +135,37 @@ export function TopBar({
             {project.name}
           </button>
         )}
+
+        <span
+          title={
+            saveStatus === 'error'
+              ? (saveError ?? 'บันทึกข้อมูลไม่สำเร็จ')
+              : saveStatus === 'saving'
+                ? 'กำลังบันทึกโปรเจกต์ลง IndexedDB...'
+                : 'บันทึกอัตโนมัติลงเบราว์เซอร์แล้ว (IndexedDB)'
+          }
+          className={`items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+            saveStatus === 'error'
+              ? 'inline-flex bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+              : saveStatus === 'saving'
+                ? 'hidden bg-amber-50 text-amber-700 ring-1 ring-amber-200 xl:inline-flex'
+                : 'hidden bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 xl:inline-flex'
+          }`}
+        >
+          {saveStatus === 'error' ? (
+            <>
+              <AlertTriangle className="h-3 w-3" /> บันทึกไม่ติด
+            </>
+          ) : saveStatus === 'saving' ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" /> กำลังบันทึก
+            </>
+          ) : (
+            <>
+              <Check className="h-3 w-3" /> บันทึกแล้ว
+            </>
+          )}
+        </span>
       </div>
 
       {/* Mode Switcher */}

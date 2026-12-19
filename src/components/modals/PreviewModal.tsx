@@ -47,14 +47,12 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
   const goPrev = () => {
     if (activeIndex > 0) {
       setActivePageId(project.pages[activeIndex - 1].id);
-      setSlideTick((t) => t + 1);
     }
   };
 
   const goNext = () => {
     if (activeIndex < project.pages.length - 1) {
       setActivePageId(project.pages[activeIndex + 1].id);
-      setSlideTick((t) => t + 1);
     }
   };
 
@@ -65,8 +63,13 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
         const exists = project.pages.some((p) => p.id === event.data.pageId);
         if (exists) {
           setActivePageId(event.data.pageId);
-          setSlideTick((t) => t + 1);
         }
+      } else if (
+        event.data?.type === 'fw-open-external' &&
+        typeof event.data.url === 'string' &&
+        /^https?:\/\//i.test(event.data.url.trim())
+      ) {
+        window.open(event.data.url.trim(), '_blank', 'noopener,noreferrer');
       }
     };
     const handleKey = (e: KeyboardEvent) => {
@@ -77,13 +80,11 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
         e.preventDefault();
         if (activeIndex < project.pages.length - 1) {
           setActivePageId(project.pages[activeIndex + 1].id);
-          setSlideTick((t) => t + 1);
         }
       } else if (presenting && e.key === 'ArrowLeft') {
         e.preventDefault();
         if (activeIndex > 0) {
           setActivePageId(project.pages[activeIndex - 1].id);
-          setSlideTick((t) => t + 1);
         }
       }
     };
@@ -110,7 +111,7 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
     project.pages.length > 0 ? ((activeIndex + 1) / project.pages.length) * 100 : 100;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95">
       {/* Top Preview Chrome (hidden in full-screen presentation mode) */}
       {!presenting && (
         <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-700 bg-slate-900 px-4 text-white">
@@ -132,7 +133,6 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
                 type="button"
                 onClick={() => {
                   setActivePageId(p.id);
-                  setSlideTick((t) => t + 1);
                 }}
                 className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   p.id === activePage.id
@@ -209,14 +209,14 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
         }`}
       >
         <div
-          className={`h-full overflow-hidden bg-white shadow-2xl transition-all duration-200 ${
+          className={`h-full overflow-hidden bg-white shadow-2xl transition-[width] duration-200 ${
             presenting ? 'w-full rounded-none' : 'rounded-xl'
           }`}
           style={{ width: presenting ? '100%' : VIEWPORT_WIDTH[viewport], maxWidth: '100%' }}
         >
           <iframe
             ref={iframeRef}
-            key={`${activePage.id}-${slideTick}`}
+            key={slideTick}
             title="Interactive Website Preview"
             srcDoc={srcDoc}
             sandbox="allow-scripts"
@@ -230,6 +230,7 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
             <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-slate-900/90 px-3 py-2 text-white shadow-2xl backdrop-blur-md">
               <button
                 type="button"
+                aria-label="สไลด์ก่อนหน้า"
                 disabled={activeIndex <= 0}
                 onClick={goPrev}
                 className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35"
@@ -241,6 +242,7 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
               </span>
               <button
                 type="button"
+                aria-label="สไลด์ถัดไป"
                 disabled={activeIndex >= project.pages.length - 1}
                 onClick={goNext}
                 className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35"
@@ -250,6 +252,7 @@ export function PreviewModal({ initialPageId, onClose }: PreviewModalProps) {
               <span className="mx-1 h-5 w-px bg-white/20" />
               <button
                 type="button"
+                aria-label="เล่นอนิเมชันสไลด์นี้ซ้ำ"
                 title="เล่นอนิเมชันสไลด์นี้ซ้ำ"
                 onClick={() => setSlideTick((t) => t + 1)}
                 className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/15"

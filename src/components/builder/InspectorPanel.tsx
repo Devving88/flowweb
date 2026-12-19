@@ -1,11 +1,39 @@
 import { useState } from 'react';
-import { FileText, Palette, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import {
+  Copy,
+  Eye,
+  EyeOff,
+  FileText,
+  Paintbrush,
+  Palette,
+  Plus,
+  RectangleHorizontal,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  Trash2,
+  Type,
+  Circle,
+} from 'lucide-react';
 import { FONT_OPTIONS, THEME_PRESETS } from '../../data/themePresets';
 import { createId } from '../../lib/slug';
 import { useProjectStore } from '../../store/useProjectStore';
+import type { ArtboardTemplateKey } from '../../data/canvasCatalog';
 import type { LinkRef, PageData, Section } from '../../types/schema';
 
-type InspectorTab = 'section' | 'page' | 'theme';
+export type InspectorTab = 'section' | 'page' | 'studio' | 'theme';
+
+const ARTBOARD_TEMPLATE_CHOICES: Array<{
+  key: ArtboardTemplateKey;
+  label: string;
+  desc: string;
+}> = [
+  { key: 'poster', label: 'โปสเตอร์ / แบนเนอร์', desc: 'ดีไซน์หัวเว็บแบบอิสระพร้อม Layer ซ้อนทับ' },
+  { key: 'promo', label: 'โปรโมชัน / Flash Sale', desc: 'พื้นหลังสีเข้มพร้อมแสง Glow & CTA' },
+  { key: 'bio', label: 'Link-in-Bio', desc: 'รวมลิงก์สไตล์ครีเอเตอร์พร้อมปุ่มกด' },
+  { key: 'product', label: 'การ์ดสินค้าเด่น', desc: 'โชว์สินค้า + ราคา + ปุ่มสั่งซื้อ' },
+  { key: 'blank', label: 'หน้าเปล่า (Blank)', desc: 'เริ่มวาง Layer เองตั้งแต่ศูนย์' },
+];
 
 function FieldLabel({ children }: { children: string }) {
   return <label className="mb-1.5 block text-[13.5px] font-bold text-slate-800">{children}</label>;
@@ -19,10 +47,16 @@ interface LinkEditorProps {
   link: LinkRef;
   pages: PageData[];
   onChange: (next: LinkRef) => void;
+  onJumpToPage?: (pageId: string) => void;
   onRemove?: () => void;
 }
 
-function LinkEditor({ title, link, pages, onChange, onRemove }: LinkEditorProps) {
+function LinkEditor({ title, link, pages, onChange, onJumpToPage, onRemove }: LinkEditorProps) {
+  const targetPage = link.targetPageId
+    ? pages.find((p) => p.id === link.targetPageId)
+    : undefined;
+  const isSafeExternal = Boolean(link.externalUrl && /^https?:\/\//i.test(link.externalUrl.trim()));
+
   return (
     <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
       <div className="flex items-center justify-between">
@@ -65,6 +99,15 @@ function LinkEditor({ title, link, pages, onChange, onRemove }: LinkEditorProps)
             </option>
           ))}
         </select>
+        {targetPage && onJumpToPage && (
+          <button
+            type="button"
+            onClick={() => onJumpToPage(targetPage.id)}
+            className="mt-1.5 w-full rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+          >
+            ไปที่หน้า "{targetPage.name}" →
+          </button>
+        )}
       </div>
       {!link.targetPageId && (
         <div>
@@ -75,15 +118,35 @@ function LinkEditor({ title, link, pages, onChange, onRemove }: LinkEditorProps)
             value={link.externalUrl ?? ''}
             onChange={(e) => onChange({ ...link, externalUrl: e.target.value })}
           />
+          {isSafeExternal && (
+            <button
+              type="button"
+              onClick={() => window.open(link.externalUrl!.trim(), '_blank', 'noopener,noreferrer')}
+              className="mt-1.5 w-full rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 py-1.5 text-xs font-bold text-cyan-700 transition hover:bg-cyan-100"
+            >
+              เปิดลิงก์ภายนอกในแท็บใหม่ →
+            </button>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-export function InspectorPanel() {
-  const { project, selectedPage, selectedSection, dispatch } = useProjectStore();
-  const [tab, setTab] = useState<InspectorTab>('section');
+interface InspectorPanelProps {
+  activeTab?: InspectorTab;
+  onTabChange?: (tab: InspectorTab) => void;
+  onOpenStudio?: (pageId?: string, layerId?: string) => void;
+}
+
+export function InspectorPanel({ activeTab, onTabChange, onOpenStudio }: InspectorPanelProps) {
+  const { project, selectedPage, selectedSection, selectedLayer, dispatch } = useProjectStore();
+  const [internalTab, setInternalTab] = useState<InspectorTab>('section');
+  const tab = activeTab ?? internalTab;
+  const setTab = (next: InspectorTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
 
   if (!selectedPage) return null;
 
@@ -100,10 +163,11 @@ export function InspectorPanel() {
   return (
     <aside className="flex h-full w-96 shrink-0 flex-col border-l border-slate-200 bg-white">
       {/* Tabs */}
-      <div className="grid shrink-0 grid-cols-3 border-b border-slate-200 bg-slate-50/70 p-1.5">
+      <div className="grid shrink-0 grid-cols-4 border-b border-slate-200 bg-slate-50/70 p-1.5">
         {(
           [
             { id: 'section', icon: SlidersHorizontal, label: 'Section' },
+            { id: 'studio', icon: Paintbrush, label: 'Studio' },
             { id: 'page', icon: FileText, label: 'หน้าเว็บ' },
             { id: 'theme', icon: Palette, label: 'Theme' },
           ] as const
@@ -112,13 +176,15 @@ export function InspectorPanel() {
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-[13.5px] font-semibold transition ${
+            className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[12.5px] font-semibold transition ${
               tab === item.id
-                ? 'bg-white text-indigo-700 shadow-xs'
+                ? item.id === 'studio'
+                  ? 'bg-violet-600 text-white shadow-xs'
+                  : 'bg-white text-indigo-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <item.icon className="h-4 w-4" />
+            <item.icon className="h-3.5 w-3.5" />
             {item.label}
           </button>
         ))}
@@ -126,6 +192,527 @@ export function InspectorPanel() {
 
       {/* Tab Body */}
       <div className="studio-scroll flex-1 overflow-y-auto p-3.5">
+        {tab === 'studio' && (
+          <div className="space-y-3.5">
+            {onOpenStudio && (
+              <button
+                type="button"
+                onClick={() => onOpenStudio(selectedPage.id)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3.5 py-2.5 text-[13.5px] font-bold text-white shadow-sm transition hover:from-violet-500 hover:to-indigo-500"
+              >
+                <Paintbrush className="h-4 w-4" />
+                <span>เปิดแก้ไขเต็มหน้าจอในสตูดิโออิสระ</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  !selectedPage.canvas ||
+                  selectedPage.canvas.layers.length === 0 ||
+                  window.confirm(
+                    `ต้องการดึงดีไซน์ ข้อความ และสีธีมจริงจากหน้า "${selectedPage.name}" มาแทนที่ Artboard เดิมหรือไม่?`,
+                  )
+                ) {
+                  dispatch({ type: 'SYNC_CANVAS_FROM_PAGE', pageId: selectedPage.id });
+                }
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-100"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>ดึงดีไซน์จากหน้า "{selectedPage.name}" มาแต่ง</span>
+            </button>
+
+            {!selectedPage.canvas ? (
+              <div className="space-y-2.5">
+                <div className="rounded-xl border border-dashed border-violet-300 bg-violet-50/60 p-3 text-center">
+                  <div className="text-[13.5px] font-bold text-violet-900">
+                    หน้านี้ยังไม่มี Artboard สตูดิโออิสระ
+                  </div>
+                  <p className="mt-1 text-xs text-violet-700">
+                    เลือกเทมเพลตด้านล่างเพื่อสร้างและปรับแต่งบนหน้าเว็บนี้ได้ทันที
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  {ARTBOARD_TEMPLATE_CHOICES.map((tpl) => (
+                    <button
+                      key={tpl.key}
+                      type="button"
+                      onClick={() =>
+                        dispatch({
+                          type: 'INIT_CANVAS',
+                          pageId: selectedPage.id,
+                          template: tpl.key,
+                        })
+                      }
+                      className="flex w-full flex-col rounded-xl border border-slate-200 bg-white p-2.5 text-left transition hover:border-violet-400 hover:bg-violet-50/40"
+                    >
+                      <span className="text-[13px] font-bold text-slate-900">{tpl.label}</span>
+                      <span className="text-[11.5px] text-slate-500">{tpl.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">
+                      Artboard ({selectedPage.canvas.width} × {selectedPage.canvas.height}px)
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {selectedPage.canvas.layers.filter((l) => l.visible).length} /{' '}
+                      {selectedPage.canvas.layers.length} Layers กำลังแสดงผล
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dispatch({
+                        type: 'UPDATE_CANVAS',
+                        pageId: selectedPage.id,
+                        patch: { enabled: !selectedPage.canvas?.enabled },
+                      })
+                    }
+                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                      selectedPage.canvas.enabled
+                        ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
+                        : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                    }`}
+                  >
+                    {selectedPage.canvas.enabled ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" /> แสดงผล
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" /> ซ่อนอยู่
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Quick Artboard Background & Size */}
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                    ตั้งค่า Artboard
+                  </div>
+                  <div>
+                    <FieldLabel>ตำแหน่งบนหน้าเว็บ</FieldLabel>
+                    <select
+                      className={inputCls}
+                      value={selectedPage.canvas.placement ?? 'top'}
+                      onChange={(e) =>
+                        dispatch({
+                          type: 'UPDATE_CANVAS',
+                          pageId: selectedPage.id,
+                          patch: {
+                            placement: e.target.value as 'top' | 'replace-hero' | 'bottom',
+                          },
+                        })
+                      }
+                    >
+                      <option value="top">ด้านบน (ใต้ Navbar / เหนือเนื้อหา)</option>
+                      <option value="replace-hero">แทนที่ Hero เดิม (ไม่ให้ซ้ำกัน)</option>
+                      <option value="bottom">ด้านล่าง (ก่อน Footer)</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <FieldLabel>กว้าง (px)</FieldLabel>
+                      <input
+                        type="number"
+                        min={320}
+                        max={2000}
+                        step={20}
+                        className={inputCls}
+                        value={selectedPage.canvas.width}
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_CANVAS',
+                            pageId: selectedPage.id,
+                            patch: { width: Math.max(320, Number(e.target.value) || 1080) },
+                          })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>สูง (px)</FieldLabel>
+                      <input
+                        type="number"
+                        min={200}
+                        max={2400}
+                        step={20}
+                        className={inputCls}
+                        value={selectedPage.canvas.height}
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_CANVAS',
+                            pageId: selectedPage.id,
+                            patch: { height: Math.max(200, Number(e.target.value) || 620) },
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700">สีพื้นหลัง</span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={
+                          /^#[0-9a-fA-F]{6}$/.test(selectedPage.canvas.background)
+                            ? selectedPage.canvas.background
+                            : '#ffffff'
+                        }
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_CANVAS',
+                            pageId: selectedPage.id,
+                            patch: { background: e.target.value },
+                          })
+                        }
+                        className="h-7 w-7 cursor-pointer rounded border border-slate-200 p-0.5"
+                      />
+                      <input
+                        value={selectedPage.canvas.background}
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_CANVAS',
+                            pageId: selectedPage.id,
+                            patch: { background: e.target.value },
+                          })
+                        }
+                        className="w-24 rounded border border-slate-200 px-1.5 py-1 font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedPage.canvas.useGradient}
+                      onChange={(e) =>
+                        dispatch({
+                          type: 'UPDATE_CANVAS',
+                          pageId: selectedPage.id,
+                          patch: { useGradient: e.target.checked },
+                        })
+                      }
+                      className="accent-violet-600"
+                    />
+                    ใช้พื้นหลังไล่เฉดสี (Gradient)
+                  </label>
+                  {selectedPage.canvas.useGradient && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-600">สีปลายทาง</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={
+                            /^#[0-9a-fA-F]{6}$/.test(selectedPage.canvas.gradientEnd)
+                              ? selectedPage.canvas.gradientEnd
+                              : '#4f46e5'
+                          }
+                          onChange={(e) =>
+                            dispatch({
+                              type: 'UPDATE_CANVAS',
+                              pageId: selectedPage.id,
+                              patch: { gradientEnd: e.target.value },
+                            })
+                          }
+                          className="h-7 w-7 cursor-pointer rounded border border-slate-200 p-0.5"
+                        />
+                        <input
+                          value={selectedPage.canvas.gradientEnd}
+                          onChange={(e) =>
+                            dispatch({
+                              type: 'UPDATE_CANVAS',
+                              pageId: selectedPage.id,
+                              patch: { gradientEnd: e.target.value },
+                            })
+                          }
+                          className="w-24 rounded border border-slate-200 px-1.5 py-1 font-mono text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Quick Add Layers */}
+                <div>
+                  <div className="mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                    เพิ่ม Layer ด่วนลงหน้าเว็บ
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {(
+                      [
+                        { type: 'text', label: 'ข้อความ', icon: Type },
+                        { type: 'rect', label: 'กล่อง', icon: Square },
+                        { type: 'circle', label: 'วงกลม', icon: Circle },
+                        { type: 'button', label: 'ปุ่ม', icon: RectangleHorizontal },
+                        { type: 'sticker', label: 'สติกเกอร์', icon: Sparkles },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.type}
+                        type="button"
+                        onClick={() =>
+                          dispatch({
+                            type: 'ADD_LAYER',
+                            pageId: selectedPage.id,
+                            layerType: item.type,
+                          })
+                        }
+                        className="flex flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1 py-2 text-[10.5px] font-semibold text-slate-700 transition hover:border-violet-400 hover:bg-violet-50 hover:text-violet-700"
+                      >
+                        <item.icon className="h-3.5 w-3.5" />
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Layer List */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                      Layers ({selectedPage.canvas.layers.length})
+                    </span>
+                    {selectedPage.canvas.layers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm('ต้องการล้าง Layer ทั้งหมดในหน้านี้หรือไม่?')) {
+                            dispatch({ type: 'CLEAR_CANVAS', pageId: selectedPage.id });
+                          }
+                        }}
+                        className="text-[11px] font-semibold text-rose-500 hover:underline"
+                      >
+                        ล้างทั้งหมด
+                      </button>
+                    )}
+                  </div>
+                  {selectedPage.canvas.layers.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-slate-200 py-4 text-center text-xs text-slate-400">
+                      กดปุ่มด้านบนเพื่อเพิ่ม Layer แรกได้เลย
+                    </div>
+                  ) : (
+                    <div className="max-h-52 space-y-1 overflow-y-auto pr-0.5">
+                      {[...selectedPage.canvas.layers].reverse().map((layer) => {
+                        const active = selectedLayer?.id === layer.id;
+                        return (
+                          <div
+                            key={layer.id}
+                            onClick={() => dispatch({ type: 'SELECT_LAYER', layerId: layer.id })}
+                            className={`group flex cursor-pointer items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                              active
+                                ? 'border-violet-400 bg-violet-50 font-bold text-violet-900'
+                                : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300'
+                            }`}
+                          >
+                            <span className="min-w-0 flex-1 truncate">
+                              {layer.name || layer.text || layer.type}
+                            </span>
+                            <div className="ml-2 flex shrink-0 items-center gap-0.5">
+                              {onOpenStudio && (
+                                <button
+                                  type="button"
+                                  title="แก้ไขในสตูดิโออิสระ"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onOpenStudio(selectedPage.id, layer.id);
+                                  }}
+                                  className="rounded p-1 text-violet-600 hover:bg-violet-100"
+                                >
+                                  <Paintbrush className="h-3 w-3" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title={layer.visible ? 'ซ่อน Layer' : 'แสดง Layer'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  dispatch({
+                                    type: 'UPDATE_LAYER',
+                                    pageId: selectedPage.id,
+                                    layerId: layer.id,
+                                    patch: { visible: !layer.visible },
+                                  });
+                                }}
+                                className="rounded p-1 text-slate-500 hover:bg-slate-200"
+                              >
+                                {layer.visible ? (
+                                  <Eye className="h-3 w-3" />
+                                ) : (
+                                  <EyeOff className="h-3 w-3 opacity-50" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                title="ทำสำเนา Layer"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  dispatch({
+                                    type: 'DUPLICATE_LAYER',
+                                    pageId: selectedPage.id,
+                                    layerId: layer.id,
+                                  });
+                                }}
+                                className="rounded p-1 text-slate-500 hover:bg-slate-200"
+                              >
+                                <Copy className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                title="ลบ Layer"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  dispatch({
+                                    type: 'DELETE_LAYER',
+                                    pageId: selectedPage.id,
+                                    layerId: layer.id,
+                                  });
+                                }}
+                                className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Selected Layer Quick Edit */}
+                {selectedLayer && (
+                  <div className="space-y-2.5 rounded-xl border border-violet-200 bg-violet-50/40 p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-violet-900">
+                        แก้ไขด่วน: {selectedLayer.name}
+                      </span>
+                      <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-violet-700 uppercase">
+                        {selectedLayer.type}
+                      </span>
+                    </div>
+                    <div>
+                      <FieldLabel>ชื่อ Layer</FieldLabel>
+                      <input
+                        className={inputCls}
+                        value={selectedLayer.name}
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_LAYER',
+                            pageId: selectedPage.id,
+                            layerId: selectedLayer.id,
+                            patch: { name: e.target.value },
+                          })
+                        }
+                      />
+                    </div>
+                    {(selectedLayer.type === 'text' ||
+                      selectedLayer.type === 'button' ||
+                      selectedLayer.type === 'sticker') && (
+                      <div>
+                        <FieldLabel>ข้อความ</FieldLabel>
+                        <textarea
+                          rows={2}
+                          className={inputCls}
+                          value={selectedLayer.text}
+                          onChange={(e) =>
+                            dispatch({
+                              type: 'UPDATE_LAYER',
+                              pageId: selectedPage.id,
+                              layerId: selectedLayer.id,
+                              patch: { text: e.target.value },
+                            })
+                          }
+                        />
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <FieldLabel>ตำแหน่ง X</FieldLabel>
+                        <input
+                          type="number"
+                          className={inputCls}
+                          value={Math.round(selectedLayer.x)}
+                          onChange={(e) =>
+                            dispatch({
+                              type: 'UPDATE_LAYER',
+                              pageId: selectedPage.id,
+                              layerId: selectedLayer.id,
+                              patch: { x: Number(e.target.value) || 0 },
+                            })
+                          }
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel>ตำแหน่ง Y</FieldLabel>
+                        <input
+                          type="number"
+                          className={inputCls}
+                          value={Math.round(selectedLayer.y)}
+                          onChange={(e) =>
+                            dispatch({
+                              type: 'UPDATE_LAYER',
+                              pageId: selectedPage.id,
+                              layerId: selectedLayer.id,
+                              patch: { y: Number(e.target.value) || 0 },
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700">
+                        {selectedLayer.type === 'text' ? 'สีข้อความ' : 'สีพื้นหลัง'}
+                      </span>
+                      <input
+                        type="color"
+                        value={
+                          /^#[0-9a-fA-F]{6}$/.test(
+                            selectedLayer.type === 'text'
+                              ? selectedLayer.color
+                              : selectedLayer.fill,
+                          )
+                            ? selectedLayer.type === 'text'
+                              ? selectedLayer.color
+                              : selectedLayer.fill
+                            : '#4f46e5'
+                        }
+                        onChange={(e) =>
+                          dispatch({
+                            type: 'UPDATE_LAYER',
+                            pageId: selectedPage.id,
+                            layerId: selectedLayer.id,
+                            patch:
+                              selectedLayer.type === 'text'
+                                ? { color: e.target.value }
+                                : { fill: e.target.value, useGradient: false },
+                          })
+                        }
+                        className="h-7 w-10 cursor-pointer rounded border border-slate-200 p-0.5"
+                      />
+                    </div>
+                    {onOpenStudio && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenStudio(selectedPage.id, selectedLayer.id)}
+                        className="w-full rounded-lg border border-violet-300 bg-white py-2 text-xs font-bold text-violet-700 transition hover:bg-violet-100"
+                      >
+                        ปรับแต่ง 3D / ฟิลเตอร์ / อนิเมชัน ในสตูดิโออิสระ →
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         {tab === 'page' && (
           <div className="space-y-3.5">
             <div>
@@ -205,6 +792,40 @@ export function InspectorPanel() {
                 <div className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
                   {selectedPage.description || 'เพิ่มคำอธิบายหน้า (Meta Description) เพื่อช่วยให้ผู้ใช้ค้นพบเว็บของคุณบน Google ได้ดีขึ้น'}
                 </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
+              <div className="text-xs font-bold tracking-wide text-slate-600 uppercase">
+                Favicon & รูปแชร์โซเชียล (ทั้งเว็บ)
+              </div>
+              <div>
+                <FieldLabel>Favicon URL (ไอคอนแท็บเบราว์เซอร์)</FieldLabel>
+                <input
+                  className={inputCls}
+                  placeholder="https://example.com/favicon.png"
+                  value={project.faviconUrl ?? ''}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_SEO_META',
+                      patch: { faviconUrl: e.target.value },
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <FieldLabel>Open Graph Image URL (รูปตอนแชร์ลิงก์)</FieldLabel>
+                <input
+                  className={inputCls}
+                  placeholder="https://example.com/og-cover.png"
+                  value={project.ogImageUrl ?? ''}
+                  onChange={(e) =>
+                    dispatch({
+                      type: 'UPDATE_SEO_META',
+                      patch: { ogImageUrl: e.target.value },
+                    })
+                  }
+                />
               </div>
             </div>
           </div>
@@ -475,6 +1096,7 @@ export function InspectorPanel() {
                       title={`ลิงก์ #${idx + 1}`}
                       link={lnk}
                       pages={project.pages}
+                      onJumpToPage={(pageId) => dispatch({ type: 'SELECT_PAGE', pageId })}
                       onChange={(next) =>
                         updateSection((s) =>
                           s.type === 'navbar'
@@ -498,6 +1120,7 @@ export function InspectorPanel() {
                     title="ปุ่ม CTA ด้านขวา"
                     link={selectedSection.cta}
                     pages={project.pages}
+                      onJumpToPage={(pageId) => dispatch({ type: 'SELECT_PAGE', pageId })}
                     onChange={(next) =>
                       updateSection((s) => (s.type === 'navbar' ? { ...s, cta: next } : s))
                     }
@@ -610,6 +1233,7 @@ export function InspectorPanel() {
                   title="ปุ่มหลัก (Primary CTA)"
                   link={selectedSection.primaryCta}
                   pages={project.pages}
+                      onJumpToPage={(pageId) => dispatch({ type: 'SELECT_PAGE', pageId })}
                   onChange={(next) =>
                     updateSection((s) => (s.type === 'hero' ? { ...s, primaryCta: next } : s))
                   }
@@ -619,6 +1243,7 @@ export function InspectorPanel() {
                     title="ปุ่มรอง (Secondary CTA)"
                     link={selectedSection.secondaryCta}
                     pages={project.pages}
+                      onJumpToPage={(pageId) => dispatch({ type: 'SELECT_PAGE', pageId })}
                     onChange={(next) =>
                       updateSection((s) => (s.type === 'hero' ? { ...s, secondaryCta: next } : s))
                     }
@@ -867,6 +1492,7 @@ export function InspectorPanel() {
                     title="ปุ่ม CTA"
                     link={selectedSection.cta}
                     pages={project.pages}
+                      onJumpToPage={(pageId) => dispatch({ type: 'SELECT_PAGE', pageId })}
                     onChange={(next) =>
                       updateSection((s) => (s.type === 'content' ? { ...s, cta: next } : s))
                     }
@@ -1032,6 +1658,7 @@ export function InspectorPanel() {
                         title="ปุ่มแพ็กเกจ"
                         link={tier.cta}
                         pages={project.pages}
+                      onJumpToPage={(pageId) => dispatch({ type: 'SELECT_PAGE', pageId })}
                         onChange={(next) =>
                           updateSection((s) =>
                             s.type === 'pricing'
@@ -1100,6 +1727,7 @@ export function InspectorPanel() {
                   title="ปุ่ม CTA"
                   link={selectedSection.cta}
                   pages={project.pages}
+                      onJumpToPage={(pageId) => dispatch({ type: 'SELECT_PAGE', pageId })}
                   onChange={(next) =>
                     updateSection((s) => (s.type === 'cta' ? { ...s, cta: next } : s))
                   }
@@ -1369,6 +1997,7 @@ export function InspectorPanel() {
                       title={`ลิงก์ #${idx + 1}`}
                       link={lnk}
                       pages={project.pages}
+                      onJumpToPage={(pageId) => dispatch({ type: 'SELECT_PAGE', pageId })}
                       onChange={(next) =>
                         updateSection((s) =>
                           s.type === 'footer'

@@ -4,6 +4,7 @@ import {
   Eye,
   FilePlus2,
   FileText,
+  FolderOpen,
   GitBranch,
   LayoutGrid,
   LayoutTemplate,
@@ -32,6 +33,7 @@ interface CommandItem {
 interface CommandPaletteModalProps {
   onClose: () => void;
   onModeChange: (mode: WorkspaceMode) => void;
+  onOpenProjects: () => void;
   onOpenAi: () => void;
   onOpenPreview: () => void;
   onOpenCode: () => void;
@@ -40,18 +42,24 @@ interface CommandPaletteModalProps {
 export function CommandPaletteModal({
   onClose,
   onModeChange,
+  onOpenProjects,
   onOpenAi,
   onOpenPreview,
   onOpenCode,
 }: CommandPaletteModalProps) {
-  const { project, canUndo, canRedo, dispatch } = useProjectStore();
+  const { activeProjectId, savedProjects, project, canUndo, canRedo, dispatch } = useProjectStore();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const activeItemRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    activeItemRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
 
   const commands = useMemo<CommandItem[]>(() => {
     const list: CommandItem[] = [
@@ -81,6 +89,14 @@ export function CommandPaletteModal({
         run: () => onModeChange('studio'),
       },
       // Quick actions
+      {
+        id: 'act-projects',
+        group: 'คำสั่งด่วน',
+        label: `จัดการ / สลับเว็บไซต์ทั้งหมด (${savedProjects.length} เว็บ)`,
+        keywords: 'project site switch list multi website manage',
+        icon: <FolderOpen className="h-4 w-4 text-indigo-600" />,
+        run: onOpenProjects,
+      },
       {
         id: 'act-ai-site',
         group: 'คำสั่งด่วน',
@@ -150,6 +166,19 @@ export function CommandPaletteModal({
       });
     }
 
+    // Switch between saved websites
+    for (const entry of savedProjects) {
+      if (entry.id === activeProjectId) continue;
+      list.push({
+        id: `proj-${entry.id}`,
+        group: 'สลับเว็บไซต์',
+        label: `เปิดเว็บ: ${entry.project.name} (${entry.project.pages.length} หน้า)`,
+        keywords: `project switch website ${entry.project.name}`,
+        icon: <FolderOpen className="h-4 w-4 text-emerald-600" />,
+        run: () => dispatch({ type: 'SWITCH_PROJECT', projectId: entry.id }),
+      });
+    }
+
     // Jump to any page
     for (const p of project.pages) {
       list.push({
@@ -193,7 +222,7 @@ export function CommandPaletteModal({
     }
 
     return list;
-  }, [canRedo, canUndo, dispatch, onModeChange, onOpenAi, onOpenCode, onOpenPreview, project.pages]);
+  }, [activeProjectId, canRedo, canUndo, dispatch, onModeChange, onOpenAi, onOpenCode, onOpenPreview, onOpenProjects, project.pages, savedProjects]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -233,7 +262,7 @@ export function CommandPaletteModal({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-start justify-center bg-slate-950/60 px-4 pt-[12vh] backdrop-blur-xs"
+      className="fixed inset-0 z-[120] flex items-start justify-center bg-slate-950/65 px-4 pt-[12vh]"
       onClick={onClose}
     >
       <div
@@ -271,14 +300,17 @@ export function CommandPaletteModal({
                     </div>
                   )}
                   <button
+                    ref={active ? activeItemRef : null}
                     type="button"
-                    onMouseEnter={() => setActiveIndex(idx)}
+                    onMouseEnter={() => {
+                      if (activeIndex !== idx) setActiveIndex(idx);
+                    }}
                     onClick={() => {
                       item.run();
                       onClose();
                     }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14.5px] font-medium transition ${
-                      active ? 'bg-indigo-600 text-white' : 'text-slate-800 hover:bg-slate-100'
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14.5px] font-medium ${
+                      active ? 'bg-indigo-600 text-white' : 'text-slate-800'
                     }`}
                   >
                     <span className={active ? 'text-white [&_svg]:text-white' : ''}>

@@ -89,6 +89,11 @@ async function callPollinations(fullPrompt: string, signal: AbortSignal): Promis
     }),
   });
 
+  if (res.status === 401 || res.status === 402 || res.status === 403) {
+    throw new Error(
+      `เซิร์ฟเวอร์ AI ฟรี (Pollinations) จำกัดการเข้าถึงชั่วคราวหรือบังคับใช้ API Key (HTTP ${res.status}) กรุณาสลับไปใส่ Gemini Key ฟรี (ขอรับฟรีได้ที่ Google AI Studio) หรือใช้แท็บ Prompt Bridge / ออฟไลน์ครับ`,
+    );
+  }
   if (res.status === 429) {
     throw new Error(
       'AI ฟรีมีคนใช้งานหนาแน่นชั่วคราว กรุณารอสักครู่แล้วกดลองใหม่ หรือสลับไปใช้ Gemini Key ฟรี / Prompt Bridge',

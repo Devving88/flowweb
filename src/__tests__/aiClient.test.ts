@@ -114,5 +114,14 @@ describe('generateProjectWithDirectAi', () => {
         pageCount: 3,
       }),
     ).rejects.toThrow('หนาแน่นชั่วคราว');
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('forbidden', { status: 403 })));
+    await expect(
+      generateProjectWithDirectAi({
+        provider: 'pollinations',
+        prompt: 'เว็บคาเฟ่',
+        pageCount: 3,
+      }),
+    ).rejects.toThrow('HTTP 403');
   });
 });

@@ -1,23 +1,52 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BuilderView } from './components/builder/BuilderView';
 import { FlowCanvas } from './components/flow/FlowCanvas';
-import { AiSiteModal } from './components/modals/AiSiteModal';
-import { CodeExportModal } from './components/modals/CodeExportModal';
-import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
-import { PreviewModal } from './components/modals/PreviewModal';
-import { ShortcutsModal } from './components/modals/ShortcutsModal';
-import { DesignStudioView } from './components/studio/DesignStudioView';
 import { TopBar, type WorkspaceMode } from './components/TopBar';
 import { ProjectProvider, useProjectStore } from './store/useProjectStore';
 
+const DesignStudioView = lazy(() =>
+  import('./components/studio/DesignStudioView').then((m) => ({ default: m.DesignStudioView })),
+);
+const AiSiteModal = lazy(() =>
+  import('./components/modals/AiSiteModal').then((m) => ({ default: m.AiSiteModal })),
+);
+const CodeExportModal = lazy(() =>
+  import('./components/modals/CodeExportModal').then((m) => ({ default: m.CodeExportModal })),
+);
+const CommandPaletteModal = lazy(() =>
+  import('./components/modals/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })),
+);
+const PreviewModal = lazy(() =>
+  import('./components/modals/PreviewModal').then((m) => ({ default: m.PreviewModal })),
+);
+const ProjectsModal = lazy(() =>
+  import('./components/modals/ProjectsModal').then((m) => ({ default: m.ProjectsModal })),
+);
+const ShortcutsModal = lazy(() =>
+  import('./components/modals/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })),
+);
+
+function LazyFallback({ dark = false }: { dark?: boolean }) {
+  return (
+    <div
+      className={`flex flex-1 items-center justify-center text-sm font-semibold ${
+        dark ? 'bg-slate-950 text-slate-300' : 'bg-slate-50 text-slate-500'
+      }`}
+    >
+      กำลังโหลด...
+    </div>
+  );
+}
+
 function FlowWebShell() {
-  const { selectedPage, dispatch } = useProjectStore();
+  const { project, selectedPage, dispatch } = useProjectStore();
   const [mode, setMode] = useState<WorkspaceMode>('flow');
   const [showPreview, setShowPreview] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
+  const [showProjects, setShowProjects] = useState(false);
 
   // Global Undo / Redo + Command Palette (Ctrl+K) across Flow, Builder, and Design Studio
   // Uses e.code so shortcuts still work when Windows keyboard is set to Thai
@@ -65,8 +94,17 @@ function FlowWebShell() {
     setMode('builder');
   };
 
-  const handleOpenStudio = (pageId: string) => {
-    dispatch({ type: 'SELECT_PAGE', pageId });
+  const handleOpenStudio = (pageId?: string, layerId?: string) => {
+    const targetPageId = pageId ?? selectedPage?.id;
+    const targetPage = project.pages.find((p) => p.id === targetPageId);
+    if (targetPageId && targetPageId !== selectedPage?.id) {
+      dispatch({ type: 'SELECT_PAGE', pageId: targetPageId });
+    }
+    if (targetPage && (!targetPage.canvas || targetPage.canvas.layers.length === 0)) {
+      dispatch({ type: 'SYNC_CANVAS_FROM_PAGE', pageId: targetPage.id });
+    } else if (layerId) {
+      dispatch({ type: 'SELECT_LAYER', layerId });
+    }
     setMode('studio');
   };
 
@@ -80,6 +118,7 @@ function FlowWebShell() {
       <TopBar
         mode={mode}
         onModeChange={setMode}
+        onOpenProjects={() => setShowProjects(true)}
         onOpenAi={() => setShowAiModal(true)}
         onOpenPalette={() => setShowPalette(true)}
         onOpenShortcuts={() => setShowShortcuts(true)}
@@ -96,42 +135,54 @@ function FlowWebShell() {
             onOpenCode={() => setShowCode(true)}
           />
         ) : mode === 'builder' ? (
-          <BuilderView onOpenStudio={() => setMode('studio')} />
+          <BuilderView onOpenStudio={handleOpenStudio} />
         ) : (
-          <DesignStudioView onOpenBuilder={() => setMode('builder')} />
+          <Suspense fallback={<LazyFallback dark />}>
+            <DesignStudioView onOpenBuilder={() => setMode('builder')} />
+          </Suspense>
         )}
       </div>
 
-      {showPreview && (
-        <PreviewModal
-          initialPageId={selectedPage?.id}
-          onClose={() => setShowPreview(false)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {showPreview && (
+          <PreviewModal
+            initialPageId={selectedPage?.id}
+            onClose={() => setShowPreview(false)}
+          />
+        )}
 
-      {showCode && <CodeExportModal onClose={() => setShowCode(false)} />}
+        {showCode && <CodeExportModal onClose={() => setShowCode(false)} />}
 
-      {showPalette && (
-        <CommandPaletteModal
-          onClose={() => setShowPalette(false)}
-          onModeChange={setMode}
-          onOpenAi={() => setShowAiModal(true)}
-          onOpenPreview={() => setShowPreview(true)}
-          onOpenCode={() => setShowCode(true)}
-        />
-      )}
+        {showPalette && (
+          <CommandPaletteModal
+            onClose={() => setShowPalette(false)}
+            onModeChange={setMode}
+            onOpenProjects={() => setShowProjects(true)}
+            onOpenAi={() => setShowAiModal(true)}
+            onOpenPreview={() => setShowPreview(true)}
+            onOpenCode={() => setShowCode(true)}
+          />
+        )}
 
-      {showAiModal && (
-        <AiSiteModal
-          onGenerate={(generated) => {
-            dispatch({ type: 'LOAD_PROJECT', project: generated });
-            setMode('flow');
-          }}
-          onClose={() => setShowAiModal(false)}
-        />
-      )}
+        {showProjects && (
+          <ProjectsModal
+            onOpenAi={() => setShowAiModal(true)}
+            onClose={() => setShowProjects(false)}
+          />
+        )}
 
-      {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
+        {showAiModal && (
+          <AiSiteModal
+            onGenerate={(generated) => {
+              dispatch({ type: 'CREATE_PROJECT', project: generated });
+              setMode('flow');
+            }}
+            onClose={() => setShowAiModal(false)}
+          />
+        )}
+
+        {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
+      </Suspense>
     </div>
   );
 }

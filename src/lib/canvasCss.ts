@@ -157,3 +157,32 @@ export function buildLayerPercentBox(layer: CanvasLayer, artboard: CanvasArtboar
     height: `${((layer.height / artboard.height) * 100).toFixed(3)}%`,
   };
 }
+
+/** Axis-aligned bounding box of a layer after accounting for its rotation angle around its center. */
+export function computeLayerRotatedBounds(
+  layer: Pick<CanvasLayer, 'x' | 'y' | 'width' | 'height' | 'rotation'>,
+): { minX: number; minY: number; maxX: number; maxY: number } {
+  const angle = ((layer.rotation || 0) * Math.PI) / 180;
+  if (Math.abs(angle) < 1e-4) {
+    return {
+      minX: layer.x,
+      minY: layer.y,
+      maxX: layer.x + layer.width,
+      maxY: layer.y + layer.height,
+    };
+  }
+  const cx = layer.x + layer.width / 2;
+  const cy = layer.y + layer.height / 2;
+  const hw = layer.width / 2;
+  const hh = layer.height / 2;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const ex = Math.abs(hw * cos) + Math.abs(hh * sin);
+  const ey = Math.abs(hw * sin) + Math.abs(hh * cos);
+  return {
+    minX: cx - ex,
+    minY: cy - ey,
+    maxX: cx + ex,
+    maxY: cy + ey,
+  };
+}

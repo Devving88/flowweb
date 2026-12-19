@@ -46,10 +46,8 @@ const AI_SITES = [
 ];
 
 export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
-  const [tab, setTab] = useState<AiTab>('direct');
-  const [provider, setProvider] = useState<DirectAiProvider>(() =>
-    loadSavedGeminiKey() ? 'gemini' : 'pollinations',
-  );
+  const [tab, setTab] = useState<AiTab>(() => (loadSavedGeminiKey() ? 'direct' : 'bridge'));
+  const [provider, setProvider] = useState<DirectAiProvider>('gemini');
   const [geminiKey, setGeminiKey] = useState<string>(() => loadSavedGeminiKey());
   const [showKey, setShowKey] = useState(false);
   const [prompt, setPrompt] = useState(SAMPLE_PROMPTS[0]);
@@ -159,7 +157,7 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/70 p-4"
       onClick={handleClose}
     >
       <div
@@ -238,6 +236,18 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
               <p>{errorMsg}</p>
               {tab === 'direct' && (
                 <div className="flex flex-wrap gap-2">
+                  {provider === 'pollinations' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProvider('gemini');
+                        setErrorMsg(null);
+                      }}
+                      className="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-indigo-700"
+                    >
+                      สลับไปใส่ Gemini Key ฟรี
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -337,7 +347,7 @@ export function AiSiteModal({ onGenerate, onClose }: AiSiteModalProps) {
                         : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
                     }`}
                   >
-                    ฟรีทันที (ไม่ต้องใช้ Key)
+                    Pollinations ฟรี (อาจติด 403)
                   </button>
                   <button
                     type="button"

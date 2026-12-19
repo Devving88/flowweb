@@ -4,4 +4,15 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-xyflow': ['@xyflow/react'],
+          'vendor-jszip': ['jszip'],
+          'vendor-icons': ['lucide-react'],
+        },
+      },
+    },
+  },
 });

@@ -10,7 +10,9 @@ import type {
   LayerHoverEffect,
   LayerMask,
   LayerShadow,
+  PageData,
   TextShadowPreset,
+  ThemeTokens,
 } from '../types/schema';
 
 export const TRANSFORM_3D_PRESETS: Array<{
@@ -914,5 +916,252 @@ export function createStarterArtboard(
         targetPageId: primaryPageTargetId,
       }),
     ],
+  };
+}
+
+/** Build a brand-matched Studio Artboard directly from a page's actual Hero/Content/Features and Theme. */
+export function createArtboardFromPage(page: PageData, theme: ThemeTokens): CanvasArtboard {
+  const hero = page.sections.find((s) => s.type === 'hero');
+  const content = page.sections.find((s) => s.type === 'content');
+  const features = page.sections.find((s) => s.type === 'features');
+  const ctaSec = page.sections.find((s) => s.type === 'cta');
+  const navbar = page.sections.find((s) => s.type === 'navbar');
+
+  const eyebrow =
+    (hero?.type === 'hero' && hero.eyebrow) ||
+    (content?.type === 'content' && content.eyebrow) ||
+    (navbar?.type === 'navbar' && navbar.brand) ||
+    page.name;
+  const heading =
+    (hero?.type === 'hero' && hero.heading) ||
+    (content?.type === 'content' && content.heading) ||
+    (ctaSec?.type === 'cta' && ctaSec.heading) ||
+    page.name;
+  const subheading =
+    (hero?.type === 'hero' && hero.subheading) ||
+    (content?.type === 'content' && content.body) ||
+    (ctaSec?.type === 'cta' && ctaSec.subheading) ||
+    page.description ||
+    '';
+  const primaryCta =
+    (hero?.type === 'hero' && hero.primaryCta) ||
+    (content?.type === 'content' && content.cta) ||
+    (ctaSec?.type === 'cta' && ctaSec.cta) ||
+    undefined;
+  const secondaryCta = hero?.type === 'hero' ? hero.secondaryCta : undefined;
+
+  const featureItems = features?.type === 'features' ? features.items : [];
+  const leadIcon = featureItems[0]?.icon || '✨';
+  const leadTitle = featureItems[0]?.title || eyebrow;
+  const leadDesc = featureItems[0]?.description || subheading;
+
+  const primary = theme.primary || '#4f46e5';
+  const accent = theme.accent || '#06b6d4';
+  const bgStart = theme.background || '#ffffff';
+  const bgEnd = theme.surface || '#f8fafc';
+  const textColor = theme.text || '#0f172a';
+  const mutedColor = theme.muted || '#475569';
+  const fontFamily = theme.fontFamily || "'IBM Plex Sans Thai', 'Inter', system-ui, sans-serif";
+
+  const layers: CanvasLayer[] = [
+    createCanvasLayer('circle', {
+      name: 'วงกลมตกแต่งสีรอง',
+      x: 720,
+      y: -40,
+      width: 380,
+      height: 380,
+      fill: accent,
+      useGradient: true,
+      gradientEnd: primary,
+      opacity: 0.14,
+    }),
+    createCanvasLayer('circle', {
+      name: 'วงกลมตกแต่งสีหลัก',
+      x: 560,
+      y: 260,
+      width: 300,
+      height: 300,
+      fill: primary,
+      opacity: 0.1,
+    }),
+    createCanvasLayer('rect', {
+      name: 'การ์ดเด่นด้านขวา',
+      x: 616,
+      y: 120,
+      width: 388,
+      height: 340,
+      fill: 'rgba(255,255,255,0.92)',
+      useGradient: false,
+      strokeColor: theme.border || '#e2e8f0',
+      strokeWidth: 2,
+      borderRadius: 28,
+      shadow: {
+        ...DEFAULT_SHADOW,
+        enabled: true,
+        blur: 40,
+        y: 18,
+        color: 'rgba(15,23,42,0.12)',
+      },
+    }),
+    createCanvasLayer('circle', {
+      name: 'วงกลมรองไอคอน',
+      x: 740,
+      y: 162,
+      width: 140,
+      height: 140,
+      fill: primary,
+      useGradient: true,
+      gradientEnd: accent,
+      opacity: 0.16,
+    }),
+    createCanvasLayer('sticker', {
+      name: 'ไอคอนหลัก',
+      x: 755,
+      y: 176,
+      width: 110,
+      height: 110,
+      text: leadIcon,
+      fontSize: 78,
+      animation: 'float',
+    }),
+    createCanvasLayer('text', {
+      name: 'หัวข้อการ์ดขวา',
+      x: 648,
+      y: 320,
+      width: 324,
+      height: 44,
+      text: leadTitle,
+      fontFamily,
+      fontSize: 22,
+      fontWeight: 700,
+      textAlign: 'center',
+      color: textColor,
+    }),
+    createCanvasLayer('text', {
+      name: 'คำอธิบายการ์ดขวา',
+      x: 648,
+      y: 366,
+      width: 324,
+      height: 68,
+      text: leadDesc,
+      fontFamily,
+      fontSize: 15,
+      fontWeight: 400,
+      lineHeight: 1.5,
+      textAlign: 'center',
+      color: mutedColor,
+    }),
+    createCanvasLayer('rect', {
+      name: 'กรอบป้ายแบรนด์',
+      x: 72,
+      y: 108,
+      width: Math.min(280, Math.max(150, eyebrow.length * 11 + 40)),
+      height: 36,
+      fill: primary,
+      useGradient: false,
+      opacity: 0.12,
+      borderRadius: 99,
+    }),
+    createCanvasLayer('text', {
+      name: 'ชื่อแบรนด์ / ป้าย',
+      x: 72,
+      y: 115,
+      width: Math.min(280, Math.max(150, eyebrow.length * 11 + 40)),
+      height: 24,
+      text: eyebrow,
+      fontFamily,
+      fontSize: 14,
+      fontWeight: 700,
+      textAlign: 'center',
+      color: primary,
+    }),
+    createCanvasLayer('text', {
+      name: 'หัวข้อหลัก',
+      x: 72,
+      y: 162,
+      width: 510,
+      height: 150,
+      text: heading,
+      fontFamily,
+      fontSize: heading.length > 34 ? 42 : 48,
+      fontWeight: 800,
+      lineHeight: 1.18,
+      color: textColor,
+    }),
+    createCanvasLayer('text', {
+      name: 'คำอธิบาย',
+      x: 72,
+      y: 318,
+      width: 495,
+      height: 82,
+      text: subheading,
+      fontFamily,
+      fontSize: 17,
+      fontWeight: 400,
+      lineHeight: 1.55,
+      color: mutedColor,
+    }),
+  ];
+
+  if (primaryCta) {
+    layers.push(
+      createCanvasLayer('button', {
+        name: `ปุ่ม: ${primaryCta.label}`,
+        x: 72,
+        y: 424,
+        width: Math.min(240, Math.max(170, primaryCta.label.length * 12 + 48)),
+        height: 52,
+        fill: primary,
+        color: '#ffffff',
+        fontFamily,
+        fontSize: 16,
+        fontWeight: 700,
+        borderRadius: Math.max(8, Math.min(24, theme.borderRadius || 12)),
+        text: primaryCta.label,
+        targetPageId: primaryCta.targetPageId,
+        externalUrl: primaryCta.externalUrl,
+      }),
+    );
+  }
+
+  if (secondaryCta) {
+    const primaryW = primaryCta
+      ? Math.min(240, Math.max(170, primaryCta.label.length * 12 + 48))
+      : 0;
+    layers.push(
+      createCanvasLayer('button', {
+        name: `ปุ่มรอง: ${secondaryCta.label}`,
+        x: 72 + (primaryCta ? primaryW + 16 : 0),
+        y: 424,
+        width: Math.min(220, Math.max(150, secondaryCta.label.length * 12 + 44)),
+        height: 52,
+        fill: '#ffffff',
+        color: textColor,
+        strokeColor: theme.border || '#cbd5e1',
+        strokeWidth: 2,
+        fontFamily,
+        fontSize: 16,
+        fontWeight: 700,
+        borderRadius: Math.max(8, Math.min(24, theme.borderRadius || 12)),
+        text: secondaryCta.label,
+        targetPageId: secondaryCta.targetPageId,
+        externalUrl: secondaryCta.externalUrl,
+        shadow: { ...DEFAULT_SHADOW, enabled: false },
+      }),
+    );
+  }
+
+  return {
+    enabled: true,
+    width: 1080,
+    height: 580,
+    background: bgStart,
+    useGradient: true,
+    gradientEnd: bgEnd,
+    gradientAngle: 135,
+    gridSize: 20,
+    showGrid: false,
+    snapToGrid: true,
+    layers,
   };
 }

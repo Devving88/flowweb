@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, FileCode2, FolderArchive, X } from 'lucide-react';
-import { downloadProjectZip, downloadSingleFile } from '../../lib/exportZip';
+import { downloadProjectZip, downloadSingleFile, extractBase64Assets } from '../../lib/exportZip';
 import { generateProjectFiles, type ExportFormat } from '../../lib/generator';
 import { useProjectStore } from '../../store/useProjectStore';
 
@@ -11,12 +11,17 @@ interface CodeExportModalProps {
 export function CodeExportModal({ onClose }: CodeExportModalProps) {
   const { project } = useProjectStore();
   const [format, setFormat] = useState<ExportFormat>('css');
-  const files = useMemo(() => generateProjectFiles(project, format), [project, format]);
+  const rawFiles = useMemo(() => generateProjectFiles(project, format), [project, format]);
+  const extracted = useMemo(() => extractBase64Assets(rawFiles), [rawFiles]);
+  const [embedSingleAssets, setEmbedSingleAssets] = useState(true);
+  const files = extracted.files;
+  const assetCount = extracted.assets.length;
   const [selectedFile, setSelectedFile] = useState<string>(files[0]?.filename ?? 'index.html');
   const [copied, setCopied] = useState(false);
   const [zipping, setZipping] = useState(false);
 
   const activeFile = files.find((f) => f.filename === selectedFile) ?? files[0];
+  const activeRawFile = rawFiles.find((f) => f.filename === activeFile?.filename) ?? activeFile;
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -27,9 +32,10 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
   }, [onClose]);
 
   const handleCopy = async () => {
-    if (!activeFile) return;
+    const source = embedSingleAssets ? activeRawFile : activeFile;
+    if (!source) return;
     try {
-      await navigator.clipboard.writeText(activeFile.content);
+      await navigator.clipboard.writeText(source.content);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -48,7 +54,7 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
       onClick={onClose}
     >
       <div
@@ -63,7 +69,8 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
               โค้ด HTML5 + CSS3 พร้อมใช้งาน
             </h2>
             <p className="mt-0.5 text-[13px] text-slate-300">
-              สร้างทั้งหมด {files.length} ไฟล์ ({files.filter((f) => f.language === 'html').length} หน้า HTML{format === 'css' ? ' + styles.css' : ' • Tailwind CDN'})
+              สร้างทั้งหมด {files.length} ไฟล์ ({files.filter((f) => f.language === 'html').length} หน้า HTML{format === 'css' ? ' + styles.css' : ' • Tailwind CDN'}
+              {assetCount > 0 ? ` • แยกรูป/วิดีโอ ${assetCount} ไฟล์ใน assets/` : ''})
             </p>
           </div>
 
@@ -105,6 +112,7 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
             </button>
             <button
               type="button"
+              aria-label="ปิดหน้าต่างโค้ด"
               onClick={onClose}
               className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
             >
@@ -149,6 +157,20 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
 
           {activeFile && (
             <div className="flex shrink-0 items-center gap-1.5">
+              {assetCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setEmbedSingleAssets((v) => !v)}
+                  title="เปิด: โหลด/คัดลอกไฟล์เดี่ยวพร้อมรูป base64 ในตัว (เปิดไฟล์เดียวรูปไม่แตก)"
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    embedSingleAssets
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                      : 'border-slate-700 bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {embedSingleAssets ? 'โหลดเดี่ยว: ฝังรูปในตัว' : 'โหลดเดี่ยว: อ้าง assets/'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleCopy}
@@ -168,17 +190,19 @@ export function CodeExportModal({ onClose }: CodeExportModalProps) {
               </button>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const source = embedSingleAssets ? activeRawFile : activeFile;
+                  if (!source) return;
                   downloadSingleFile(
-                    activeFile.filename,
-                    activeFile.content,
-                    activeFile.language === 'css'
+                    source.filename,
+                    source.content,
+                    source.language === 'css'
                       ? 'text/css;charset=utf-8'
-                      : activeFile.language === 'mermaid'
+                      : source.language === 'mermaid'
                         ? 'text/plain;charset=utf-8'
                         : 'text/html;charset=utf-8',
-                  )
-                }
+                  );
+                }}
                 className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
               >
                 <Download className="h-3.5 w-3.5" />

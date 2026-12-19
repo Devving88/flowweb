@@ -12,7 +12,7 @@ interface DesignStudioViewProps {
 }
 
 export function DesignStudioView({ onOpenBuilder }: DesignStudioViewProps) {
-  const { project, selectedPage, selectedLayer, selectedLayerIds, dispatch } = useProjectStore();
+  const { project, selectedPage, selectedLayer, selectedLayerIds, copiedLayers, setCopiedLayers, dispatch } = useProjectStore();
   const [activeTool, setActiveTool] = useState<StudioTool>('select');
   const [brushColor, setBrushColor] = useState('#4f46e5');
   const [brushWidth, setBrushWidth] = useState(5);
@@ -98,6 +98,30 @@ export function DesignStudioView({ onOpenBuilder }: DesignStudioViewProps) {
         dispatch({ type: 'DUPLICATE_LAYER', pageId: selectedPage.id, layerId: selectedLayer.id });
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyC' || key === 'c') && selectedPage?.canvas) {
+        const ids = selectedLayerIds.length > 0 ? selectedLayerIds : selectedLayer ? [selectedLayer.id] : [];
+        const picked = selectedPage.canvas.layers.filter((l) => ids.includes(l.id));
+        if (picked.length > 0) {
+          e.preventDefault();
+          setCopiedLayers(picked);
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyV' || key === 'v') && selectedPage && copiedLayers.length > 0) {
+        e.preventDefault();
+        dispatch({ type: 'PASTE_LAYERS', pageId: selectedPage.id, layers: copiedLayers });
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyG' || key === 'g') && selectedPage) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          const ids = selectedLayerIds.length > 0 ? selectedLayerIds : selectedLayer ? [selectedLayer.id] : [];
+          dispatch({ type: 'UNGROUP_LAYERS', pageId: selectedPage.id, layerIds: ids });
+        } else if (selectedLayerIds.length >= 2) {
+          dispatch({ type: 'GROUP_LAYERS', pageId: selectedPage.id, layerIds: selectedLayerIds });
+        }
+        return;
+      }
       if (e.ctrlKey || e.metaKey) return;
 
       if (key === 'v') handleSelectTool('select');
@@ -162,7 +186,7 @@ export function DesignStudioView({ onOpenBuilder }: DesignStudioViewProps) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dispatch, project, selectedPage, selectedLayer, selectedLayerIds, mediaModalTab, transformLayerId]);
+  }, [dispatch, project, selectedPage, selectedLayer, selectedLayerIds, copiedLayers, setCopiedLayers, mediaModalTab, transformLayerId]);
 
   const transformLayer = transformLayerId
     ? selectedPage?.canvas?.layers.find((l) => l.id === transformLayerId)

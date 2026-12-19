@@ -1,10 +1,12 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import { createContext, createElement, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPageFromTemplate, createSection, type PageTemplateKey } from '../data/blockCatalog';
 import { createStarterProject } from '../data/starterProject';
 import { THEME_PRESETS } from '../data/themePresets';
-import { ensureUniqueSlug } from '../lib/slug';
+import { loadWorkspaceFromIdb, saveWorkspaceToIdb } from '../lib/projectStorage';
+import { ensureUniqueSlug, createId } from '../lib/slug';
 import {
   DEFAULT_FILTERS,
+  createArtboardFromPage,
   createCanvasLayer,
   createEmptyArtboard,
   createStarterArtboard,
@@ -25,7 +27,21 @@ import type {
 } from '../types/schema';
 
 const STORAGE_KEY = 'flowweb-project-v1';
+const PROJECTS_STORAGE_KEY = 'flowweb-projects-v2';
+const PROJECTS_META_KEY = 'flowweb-projects-meta-v2';
 const MAX_HISTORY = 30;
+
+interface ProjectHistoryBucket {
+  past: ProjectSchema[];
+  pastLabels: string[];
+  future: ProjectSchema[];
+  futureLabels: string[];
+}
+
+export interface SavedProjectEntry {
+  id: string;
+  project: ProjectSchema;
+}
 
 export interface HistorySnapshot {
   project: ProjectSchema;
@@ -33,6 +49,9 @@ export interface HistorySnapshot {
 }
 
 interface StoreState {
+  activeProjectId: string;
+  savedProjects: SavedProjectEntry[];
+  historyByProjectId: Record<string, ProjectHistoryBucket>;
   project: ProjectSchema;
   past: ProjectSchema[];
   pastLabels: string[];
@@ -55,8 +74,14 @@ type Action =
   | { type: 'SYNC_GLOBAL_NAVBAR'; sourcePageId: string; sectionId: string }
   | { type: 'SYNC_GLOBAL_FOOTER'; sourcePageId: string; sectionId: string }
   | { type: 'UPDATE_CUSTOM_CODE'; patch: { customCss?: string; customJs?: string } }
+  | { type: 'UPDATE_SEO_META'; patch: { faviconUrl?: string; ogImageUrl?: string } }
+  | { type: 'GROUP_LAYERS'; pageId: string; layerIds: string[] }
+  | { type: 'UNGROUP_LAYERS'; pageId: string; layerIds: string[] }
+  | { type: 'PASTE_LAYERS'; pageId: string; layers: CanvasLayer[]; offset?: number }
+  | { type: 'HYDRATE_WORKSPACE'; activeProjectId: string; savedProjects: SavedProjectEntry[] }
   | { type: 'JUMP_HISTORY'; targetIndex: number }
   | { type: 'INIT_CANVAS'; pageId: string; template: ArtboardTemplateKey }
+  | { type: 'SYNC_CANVAS_FROM_PAGE'; pageId: string }
   | { type: 'UPDATE_CANVAS'; pageId: string; patch: Partial<Omit<CanvasArtboard, 'layers'>> }
   | { type: 'ADD_LAYER'; pageId: string; layerType: CanvasLayerType; overrides?: Partial<CanvasLayer> }
   | { type: 'UPDATE_LAYER'; pageId: string; layerId: string; patch: Partial<CanvasLayer>; recordHistory?: boolean }
@@ -93,6 +118,11 @@ type Action =
   | { type: 'UPDATE_THEME'; patch: Partial<ThemeTokens> }
   | { type: 'APPLY_THEME_PRESET'; presetId: string }
   | { type: 'LOAD_PROJECT'; project: ProjectSchema }
+  | { type: 'SWITCH_PROJECT'; projectId: string }
+  | { type: 'CREATE_PROJECT'; name?: string; project?: ProjectSchema; starter?: 'demo' | 'blank' }
+  | { type: 'DUPLICATE_PROJECT'; projectId: string }
+  | { type: 'DELETE_PROJECT'; projectId: string }
+  | { type: 'RENAME_SAVED_PROJECT'; projectId: string; name: string }
   | { type: 'RESET_DEMO' }
   | { type: 'UNDO' }
   | { type: 'REDO' };
@@ -255,7 +285,82 @@ function cloneSectionWithNewIds(section: Section): Section {
   return remap(parsed) as Section;
 }
 
-function reducer(state: StoreState, action: Action): StoreState {
+function createBlankProject(name = 'เว็บไซต์ใหม่'): ProjectSchema {
+  const home = createPageFromTemplate('landing', 'หน้าแรก', 'index', { x: 80, y: 120 });
+  const nav = home.sections.find((s) => s.type === 'navbar');
+  const hero = home.sections.find((s) => s.type === 'hero');
+  const ft = home.sections.find((s) => s.type === 'footer');
+  const trimmedName = name.trim() || 'เว็บไซต์ใหม่';
+  const sections: Section[] = [];
+  if (nav && nav.type === 'navbar') {
+    sections.push({
+      ...nav,
+      brand: trimmedName,
+      links: [{ id: createId('lnk'), label: 'หน้าแรก', targetPageId: home.id }],
+    });
+  }
+  if (hero && hero.type === 'hero') {
+    sections.push({
+      ...hero,
+      eyebrow: trimmedName,
+      heading: `ยินดีต้อนรับสู่ ${trimmedName}`,
+      subheading: 'เริ่มปรับแต่งข้อความ รูปภาพ ปุ่มลิงก์ หรือเปิดสตูดิโออิสระเพื่อออกแบบได้ทันที',
+    });
+  }
+  if (ft && ft.type === 'footer') {
+    sections.push({
+      ...ft,
+      brand: trimmedName,
+      copyright: `© 2026 ${trimmedName}. สงวนลิขสิทธิ์`,
+      links: [{ id: createId('lnk'), label: 'หน้าแรก', targetPageId: home.id }],
+    });
+  }
+  const page: PageData = {
+    ...home,
+    slug: 'index',
+    isHome: true,
+    sections,
+  };
+  return {
+    version: 1,
+    name: trimmedName,
+    theme: { ...THEME_PRESETS[0].tokens },
+    pages: [page],
+    notes: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function buildSelectedForProject(
+  id: string,
+  project: ProjectSchema,
+  savedProjects: SavedProjectEntry[],
+  historyByProjectId: Record<string, ProjectHistoryBucket> = {},
+): StoreState {
+  const firstPage = project.pages[0];
+  const bucket = historyByProjectId[id] ?? {
+    past: [],
+    pastLabels: [],
+    future: [],
+    futureLabels: [],
+  };
+  return {
+    activeProjectId: id,
+    savedProjects,
+    historyByProjectId,
+    project,
+    past: bucket.past,
+    pastLabels: bucket.pastLabels,
+    future: bucket.future,
+    futureLabels: bucket.futureLabels,
+    selectedPageId: firstPage?.id ?? '',
+    selectedSectionId: firstPage?.sections[0]?.id ?? null,
+    selectedLayerId: firstPage?.canvas?.layers[firstPage.canvas.layers.length - 1]?.id ?? null,
+    selectedLayerIds: [],
+  };
+}
+
+function innerReducer(state: StoreState, action: Action): StoreState {
   switch (action.type) {
     case 'SELECT_PAGE': {
       const target = state.project.pages.find((p) => p.id === action.pageId);
@@ -440,6 +545,110 @@ function reducer(state: StoreState, action: Action): StoreState {
         'แก้ไข Custom CSS / JS',
       );
 
+    case 'UPDATE_SEO_META':
+      return pushHistory(
+        state,
+        { ...state.project, ...action.patch },
+        'แก้ไข Favicon / OG Image',
+      );
+
+    case 'GROUP_LAYERS': {
+      const uniqueIds = Array.from(new Set(action.layerIds));
+      if (uniqueIds.length < 2) return state;
+      const gid = createId('grp');
+      const idSet = new Set(uniqueIds);
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        return {
+          ...p,
+          canvas: {
+            ...p.canvas,
+            layers: p.canvas.layers.map((l) => (idSet.has(l.id) ? { ...l, groupId: gid } : l)),
+          },
+        };
+      });
+      return pushHistory(state, { ...state.project, pages }, 'จัดกลุ่ม Layer');
+    }
+
+    case 'UNGROUP_LAYERS': {
+      const targetPage = state.project.pages.find((p) => p.id === action.pageId);
+      if (!targetPage?.canvas) return state;
+      const selectedGroupIds = new Set(
+        targetPage.canvas.layers
+          .filter((l) => action.layerIds.includes(l.id) && l.groupId)
+          .map((l) => l.groupId!),
+      );
+      if (selectedGroupIds.size === 0) return state;
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId || !p.canvas) return p;
+        return {
+          ...p,
+          canvas: {
+            ...p.canvas,
+            layers: p.canvas.layers.map((l) =>
+              l.groupId && selectedGroupIds.has(l.groupId) ? { ...l, groupId: undefined } : l,
+            ),
+          },
+        };
+      });
+      return pushHistory(state, { ...state.project, pages }, 'ยกเลิกกลุ่ม Layer');
+    }
+
+    case 'PASTE_LAYERS': {
+      if (action.layers.length === 0) return state;
+      const shift = action.offset ?? 24;
+      const groupRemap = new Map<string, string>();
+      const clonedLayers = action.layers.map((raw) => {
+        const clone = cloneLayerShallow(raw);
+        let nextGroupId: string | undefined;
+        if (clone.groupId) {
+          if (!groupRemap.has(clone.groupId)) {
+            groupRemap.set(clone.groupId, createId('grp'));
+          }
+          nextGroupId = groupRemap.get(clone.groupId);
+        }
+        return {
+          ...clone,
+          id: createId('lyr'),
+          x: Math.round(clone.x + shift),
+          y: Math.round(clone.y + shift),
+          groupId: nextGroupId,
+          // Keep internal link only if target page exists in destination project
+          targetPageId:
+            clone.targetPageId && state.project.pages.some((p) => p.id === clone.targetPageId)
+              ? clone.targetPageId
+              : undefined,
+        };
+      });
+      const pages = state.project.pages.map((p) => {
+        if (p.id !== action.pageId) return p;
+        const current = p.canvas ?? createEmptyArtboard(state.project.theme.primary);
+        return {
+          ...p,
+          canvas: {
+            ...current,
+            enabled: true,
+            layers: [...current.layers, ...clonedLayers],
+          },
+        };
+      });
+      const next = pushHistory(state, { ...state.project, pages }, 'วาง Layer');
+      const pastedIds = clonedLayers.map((l) => l.id);
+      return {
+        ...next,
+        selectedLayerIds: pastedIds,
+        selectedLayerId: pastedIds[pastedIds.length - 1] ?? null,
+      };
+    }
+
+    case 'HYDRATE_WORKSPACE': {
+      const active =
+        action.savedProjects.find((e) => e.id === action.activeProjectId) ??
+        action.savedProjects[0];
+      if (!active) return state;
+      return buildSelectedForProject(active.id, active.project, action.savedProjects);
+    }
+
     case 'JUMP_HISTORY': {
       // Timeline: [...past, current, ...future]
       const timeline = [...state.past, state.project, ...state.future];
@@ -454,6 +663,7 @@ function reducer(state: StoreState, action: Action): StoreState {
       const validPage =
         nextProject.pages.find((p) => p.id === state.selectedPageId) ?? nextProject.pages[0];
       return {
+        ...state,
         project: nextProject,
         past: nextPast,
         pastLabels: nextPastLabels,
@@ -477,6 +687,22 @@ function reducer(state: StoreState, action: Action): StoreState {
         p.id === action.pageId ? { ...p, canvas: artboard } : p,
       );
       const next = pushHistory(state, { ...state.project, pages });
+      const nextLayerId = artboard.layers[artboard.layers.length - 1]?.id ?? null;
+      return {
+        ...next,
+        selectedLayerId: nextLayerId,
+        selectedLayerIds: nextLayerId ? [nextLayerId] : [],
+      };
+    }
+
+    case 'SYNC_CANVAS_FROM_PAGE': {
+      const targetPage = state.project.pages.find((p) => p.id === action.pageId);
+      if (!targetPage) return state;
+      const artboard = createArtboardFromPage(targetPage, state.project.theme);
+      const pages = state.project.pages.map((p) =>
+        p.id === action.pageId ? { ...p, canvas: artboard } : p,
+      );
+      const next = pushHistory(state, { ...state.project, pages }, 'ดึงดีไซน์จากหน้าเว็บเข้าสตูดิโอ');
       const nextLayerId = artboard.layers[artboard.layers.length - 1]?.id ?? null;
       return {
         ...next,
@@ -573,7 +799,7 @@ function reducer(state: StoreState, action: Action): StoreState {
         const idx = p.canvas.layers.findIndex((l) => l.id === action.layerId);
         if (idx === -1) return p;
         const orig = p.canvas.layers[idx];
-        const { id: _origId, ...cloneData } = JSON.parse(JSON.stringify(orig)) as CanvasLayer;
+        const { id: _origId, ...cloneData } = cloneLayerShallow(orig);
         void _origId;
         const cloned = createCanvasLayer(orig.type, {
           ...cloneData,
@@ -1076,6 +1302,7 @@ function reducer(state: StoreState, action: Action): StoreState {
     case 'LOAD_PROJECT': {
       const firstPage = action.project.pages[0];
       return {
+        ...state,
         project: stamp(action.project),
         past: [...state.past, state.project].slice(-MAX_HISTORY),
         pastLabels: [...state.pastLabels, 'โหลดโปรเจกต์'].slice(-MAX_HISTORY),
@@ -1088,9 +1315,112 @@ function reducer(state: StoreState, action: Action): StoreState {
       };
     }
 
+    case 'SWITCH_PROJECT': {
+      if (action.projectId === state.activeProjectId) return state;
+      const flushed = state.savedProjects.map((entry) =>
+        entry.id === state.activeProjectId ? { ...entry, project: state.project } : entry,
+      );
+      const nextHistory: Record<string, ProjectHistoryBucket> = {
+        ...state.historyByProjectId,
+        [state.activeProjectId]: {
+          past: state.past,
+          pastLabels: state.pastLabels,
+          future: state.future,
+          futureLabels: state.futureLabels,
+        },
+      };
+      const target = flushed.find((entry) => entry.id === action.projectId);
+      if (!target) return state;
+      return buildSelectedForProject(target.id, target.project, flushed, nextHistory);
+    }
+
+    case 'CREATE_PROJECT': {
+      const flushed = state.savedProjects.map((entry) =>
+        entry.id === state.activeProjectId ? { ...entry, project: state.project } : entry,
+      );
+      const nextHistory: Record<string, ProjectHistoryBucket> = {
+        ...state.historyByProjectId,
+        [state.activeProjectId]: {
+          past: state.past,
+          pastLabels: state.pastLabels,
+          future: state.future,
+          futureLabels: state.futureLabels,
+        },
+      };
+      const newProject = stamp(
+        action.project
+          ? action.project
+          : action.starter === 'demo'
+            ? {
+                ...createStarterProject(),
+                name: action.name?.trim() || `เว็บไซต์ตัวอย่าง #${flushed.length + 1}`,
+              }
+            : createBlankProject(action.name?.trim() || `เว็บไซต์ใหม่ #${flushed.length + 1}`),
+      );
+      const newId = createId('proj');
+      const nextSaved = [{ id: newId, project: newProject }, ...flushed];
+      return buildSelectedForProject(newId, newProject, nextSaved, nextHistory);
+    }
+
+    case 'DUPLICATE_PROJECT': {
+      const flushed = state.savedProjects.map((entry) =>
+        entry.id === state.activeProjectId ? { ...entry, project: state.project } : entry,
+      );
+      const nextHistory: Record<string, ProjectHistoryBucket> = {
+        ...state.historyByProjectId,
+        [state.activeProjectId]: {
+          past: state.past,
+          pastLabels: state.pastLabels,
+          future: state.future,
+          futureLabels: state.futureLabels,
+        },
+      };
+      const source = flushed.find((entry) => entry.id === action.projectId);
+      if (!source) return state;
+      const cloned = stamp({
+        ...cloneProjectKeepingMediaRefs(source.project),
+        name: `${source.project.name} (สำเนา)`,
+      });
+      const newId = createId('proj');
+      const nextSaved = [{ id: newId, project: cloned }, ...flushed];
+      return buildSelectedForProject(newId, cloned, nextSaved, nextHistory);
+    }
+
+    case 'DELETE_PROJECT': {
+      if (state.savedProjects.length <= 1) return state;
+      const nextSaved = state.savedProjects.filter((entry) => entry.id !== action.projectId);
+      if (nextSaved.length === state.savedProjects.length) return state;
+      const nextHistory = { ...state.historyByProjectId };
+      delete nextHistory[action.projectId];
+      if (action.projectId !== state.activeProjectId) {
+        return { ...state, savedProjects: nextSaved, historyByProjectId: nextHistory };
+      }
+      const nextActive = nextSaved[0];
+      return buildSelectedForProject(nextActive.id, nextActive.project, nextSaved, nextHistory);
+    }
+
+    case 'RENAME_SAVED_PROJECT': {
+      const trimmed = action.name.trim();
+      if (!trimmed) return state;
+      const savedProjects = state.savedProjects.map((entry) =>
+        entry.id === action.projectId
+          ? { ...entry, project: stamp({ ...entry.project, name: trimmed }) }
+          : entry,
+      );
+      if (action.projectId === state.activeProjectId) {
+        return {
+          ...state,
+          savedProjects,
+          project: stamp({ ...state.project, name: trimmed }),
+        };
+      }
+      return { ...state, savedProjects };
+    }
+
     case 'RESET_DEMO': {
       const demo = createStarterProject();
       return {
+        ...state,
         project: demo,
         past: [],
         pastLabels: [],
@@ -1112,6 +1442,7 @@ function reducer(state: StoreState, action: Action): StoreState {
       const validPage =
         previous.pages.find((p) => p.id === state.selectedPageId) ?? previous.pages[0];
       return {
+        ...state,
         project: previous,
         past: nextPast,
         pastLabels: nextPastLabels,
@@ -1139,6 +1470,7 @@ function reducer(state: StoreState, action: Action): StoreState {
       const validPage =
         nextProject.pages.find((p) => p.id === state.selectedPageId) ?? nextProject.pages[0];
       return {
+        ...state,
         project: nextProject,
         past: [...state.past, state.project].slice(-MAX_HISTORY),
         pastLabels: [...state.pastLabels, nextLabel].slice(-MAX_HISTORY),
@@ -1159,23 +1491,88 @@ function reducer(state: StoreState, action: Action): StoreState {
   }
 }
 
+function reducer(state: StoreState, action: Action): StoreState {
+  const next = innerReducer(state, action);
+  if (next === state) return state;
+  if (
+    action.type === 'SWITCH_PROJECT' ||
+    action.type === 'CREATE_PROJECT' ||
+    action.type === 'DUPLICATE_PROJECT' ||
+    action.type === 'DELETE_PROJECT' ||
+    action.type === 'RENAME_SAVED_PROJECT' ||
+    action.type === 'HYDRATE_WORKSPACE'
+  ) {
+    return next;
+  }
+  if (next.project === state.project) return next;
+  const savedProjects = next.savedProjects.map((entry) =>
+    entry.id === next.activeProjectId ? { ...entry, project: next.project } : entry,
+  );
+  return { ...next, savedProjects };
+}
+
+export { reducer as projectStoreReducer, createBlankProject, buildSelectedForProject };
+export type { StoreState, Action };
+
+function cloneLayerShallow(layer: CanvasLayer): CanvasLayer {
+  return {
+    ...layer,
+    filters: { ...layer.filters },
+    shadow: { ...layer.shadow },
+    pathPoints: layer.pathPoints.map((pt) => ({ ...pt })),
+  };
+}
+
+function cloneProjectKeepingMediaRefs(project: ProjectSchema): ProjectSchema {
+  return {
+    ...project,
+    theme: { ...project.theme },
+    notes: project.notes?.map((n) => ({ ...n, position: { ...n.position } })),
+    pages: project.pages.map((p) => ({
+      ...p,
+      position: { ...p.position },
+      sections: p.sections.map((s) => JSON.parse(JSON.stringify(s)) as Section),
+      canvas: p.canvas
+        ? { ...p.canvas, layers: p.canvas.layers.map(cloneLayerShallow) }
+        : undefined,
+    })),
+  };
+}
+
+function isValidProject(candidate: unknown): candidate is ProjectSchema {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const p = candidate as ProjectSchema;
+  return Boolean(Array.isArray(p.pages) && p.pages.length > 0 && p.theme);
+}
+
 function loadInitialState(): StoreState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as ProjectSchema;
-      if (parsed && Array.isArray(parsed.pages) && parsed.pages.length > 0 && parsed.theme) {
-        return {
-          project: parsed,
-          past: [],
-          pastLabels: [],
-          future: [],
-          futureLabels: [],
-          selectedPageId: parsed.pages[0].id,
-          selectedSectionId: parsed.pages[0].sections[0]?.id ?? null,
-          selectedLayerId: null,
-          selectedLayerIds: [],
-        };
+    const rawList = localStorage.getItem(PROJECTS_STORAGE_KEY);
+    if (rawList) {
+      const parsed = JSON.parse(rawList) as {
+        activeProjectId?: string;
+        projects?: SavedProjectEntry[];
+      };
+      const validList = Array.isArray(parsed?.projects)
+        ? parsed.projects.filter(
+            (e): e is SavedProjectEntry =>
+              Boolean(e && typeof e.id === 'string' && isValidProject(e.project)),
+          )
+        : [];
+      if (validList.length > 0) {
+        const active =
+          validList.find((e) => e.id === parsed.activeProjectId) ?? validList[0];
+        return buildSelectedForProject(active.id, active.project, validList);
+      }
+    }
+
+    // Seamless migration from single-project v1 storage
+    const rawLegacy = localStorage.getItem(STORAGE_KEY);
+    if (rawLegacy) {
+      const parsed = JSON.parse(rawLegacy) as unknown;
+      if (isValidProject(parsed)) {
+        const id = createId('proj');
+        return buildSelectedForProject(id, parsed, [{ id, project: parsed }]);
       }
     }
   } catch {
@@ -1183,25 +1580,24 @@ function loadInitialState(): StoreState {
   }
 
   const starter = createStarterProject();
-  return {
-    project: starter,
-    past: [],
-    pastLabels: [],
-    future: [],
-    futureLabels: [],
-    selectedPageId: starter.pages[0].id,
-    selectedSectionId: starter.pages[0].sections[0]?.id ?? null,
-    selectedLayerId: null,
-    selectedLayerIds: [],
-  };
+  const id = createId('proj');
+  return buildSelectedForProject(id, starter, [{ id, project: starter }]);
 }
 
+export type SaveStatus = 'saved' | 'saving' | 'error';
+
 interface ProjectContextValue {
+  activeProjectId: string;
+  savedProjects: SavedProjectEntry[];
   project: ProjectSchema;
   selectedPage: PageData | undefined;
   selectedSection: Section | undefined;
   selectedLayer: CanvasLayer | undefined;
   selectedLayerIds: string[];
+  copiedLayers: CanvasLayer[];
+  setCopiedLayers: (layers: CanvasLayer[]) => void;
+  saveStatus: SaveStatus;
+  saveError: string | null;
   canUndo: boolean;
   canRedo: boolean;
   historyLabels: Array<{ index: number; label: string; isCurrent: boolean }>;
@@ -1212,17 +1608,133 @@ const ProjectContext = createContext<ProjectContextValue | null>(null);
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, loadInitialState);
+  const [copiedLayers, setCopiedLayers] = useState<CanvasLayer[]>([]);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const hasMutatedRef = useRef(false);
+  const isFirstSaveRef = useRef(true);
 
+  // Hydrate larger workspace from IndexedDB on mount if present & newer than localStorage
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.project));
-      } catch {
-        // Ignore storage quota errors
+    let cancelled = false;
+    void loadWorkspaceFromIdb().then((stored) => {
+      if (cancelled || !stored || hasMutatedRef.current) return;
+      const validList = stored.projects.filter(
+        (e): e is SavedProjectEntry =>
+          Boolean(e && typeof e.id === 'string' && isValidProject(e.project)),
+      );
+      if (validList.length === 0) return;
+      const rawMeta = localStorage.getItem(PROJECTS_META_KEY);
+      const rawLocal = localStorage.getItem(PROJECTS_STORAGE_KEY);
+      const localUpdatedAt = (() => {
+        for (const raw of [rawMeta, rawLocal]) {
+          if (!raw) continue;
+          try {
+            const parsed = JSON.parse(raw) as { updatedAt?: string };
+            const ts = Date.parse(parsed.updatedAt ?? '') || 0;
+            if (ts > 0) return ts;
+          } catch {
+            // ignore
+          }
+        }
+        return 0;
+      })();
+      const idbUpdatedAt = Date.parse(stored.updatedAt ?? '') || 0;
+      const latestProjectIdb = Math.max(
+        0,
+        ...validList.map((e) => Date.parse(e.project.updatedAt) || 0),
+      );
+      const latestProjectLocal = Math.max(
+        0,
+        ...state.savedProjects.map((e) => Date.parse(e.project.updatedAt) || 0),
+      );
+      const shouldHydrate =
+        idbUpdatedAt > 0 && localUpdatedAt > 0
+          ? idbUpdatedAt >= localUpdatedAt
+          : latestProjectIdb > latestProjectLocal;
+      if (shouldHydrate) {
+        dispatch({
+          type: 'HYDRATE_WORKSPACE',
+          activeProjectId: stored.activeProjectId,
+          savedProjects: validList,
+        });
       }
-    }, 250);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist to IndexedDB (primary, high quota) + localStorage fallback
+  useEffect(() => {
+    if (isFirstSaveRef.current) {
+      isFirstSaveRef.current = false;
+      return;
+    }
+    hasMutatedRef.current = true;
+    setSaveStatus('saving');
+    setSaveError(null);
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const workspaceUpdatedAt = new Date().toISOString();
+        const payload = {
+          activeProjectId: state.activeProjectId,
+          projects: state.savedProjects,
+          updatedAt: workspaceUpdatedAt,
+        };
+        let savedToIdb = false;
+        try {
+          await saveWorkspaceToIdb(payload);
+          savedToIdb = true;
+        } catch {
+          savedToIdb = false;
+        }
+
+        let savedToLocal = false;
+        if (savedToIdb) {
+          // Skip heavy multi-MB JSON.stringify into localStorage when IndexedDB succeeded
+          try {
+            localStorage.setItem(
+              PROJECTS_META_KEY,
+              JSON.stringify({
+                activeProjectId: state.activeProjectId,
+                updatedAt: workspaceUpdatedAt,
+                count: state.savedProjects.length,
+              }),
+            );
+          } catch {
+            // ignore meta write errors
+          }
+        } else {
+          try {
+            localStorage.setItem(
+              PROJECTS_STORAGE_KEY,
+              JSON.stringify({
+                activeProjectId: state.activeProjectId,
+                projects: state.savedProjects,
+                updatedAt: workspaceUpdatedAt,
+              }),
+            );
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state.project));
+            savedToLocal = true;
+          } catch {
+            savedToLocal = false;
+          }
+        }
+
+        if (savedToIdb || savedToLocal) {
+          setSaveStatus('saved');
+          setSaveError(null);
+        } else {
+          setSaveStatus('error');
+          setSaveError('พื้นที่จัดเก็บเบราว์เซอร์เต็ม แนะนำให้ดาวน์โหลด .json สำรองไว้ครับ');
+        }
+      })();
+    }, 300);
     return () => window.clearTimeout(timer);
-  }, [state.project]);
+  }, [state.activeProjectId, state.savedProjects, state.project]);
 
   const value = useMemo<ProjectContextValue>(() => {
     const selectedPage =
@@ -1239,17 +1751,23 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       })),
     ];
     return {
+      activeProjectId: state.activeProjectId,
+      savedProjects: state.savedProjects,
       project: state.project,
       selectedPage,
       selectedSection,
       selectedLayer,
       selectedLayerIds: state.selectedLayerIds,
+      copiedLayers,
+      setCopiedLayers,
+      saveStatus,
+      saveError,
       canUndo: state.past.length > 0,
       canRedo: state.future.length > 0,
       historyLabels,
       dispatch,
     };
-  }, [state]);
+  }, [copiedLayers, saveError, saveStatus, state]);
 
   return createElement(ProjectContext.Provider, { value }, children);
 }
